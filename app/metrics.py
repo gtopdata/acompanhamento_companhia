@@ -23,6 +23,18 @@ PERIODOS = {
 }
 
 
+def _mascara_periodo(df: pd.DataFrame, nome: str) -> pd.Series:
+    """As linhas das bases fato sao particoes (nao acumulam entre si):
+    0/0 = ano ate o fim do mes anterior; 1/0 = mes ate antes do dia; 1/1 = dia.
+    Logo: ano = todas as linhas; mes = FlagMes 1; dia = FlagDia 1.
+    """
+    if nome == "dia":
+        return df["FlagDia"] == 1
+    if nome == "mes":
+        return df["FlagMes"] == 1
+    return df["FlagMes"].isin([0, 1])
+
+
 def _div(a, b):
     '''divisao segura: None quando denominador e zero/ausente'''
     if b is None or pd.isna(b) or b == 0 or a is None or pd.isna(a):
@@ -112,7 +124,7 @@ def identificar_lojas_novas(df: pd.DataFrame, ano: int) -> frozenset:
     col = next((c for c in df.columns if c.startswith("Primeiro M") and c.endswith("s Venda")), None)
     if col is None:
         return frozenset()
-    ant = df[(df["Ano"] == ano - 1) & (df["FlagMes"] == 0) & (df["FlagDia"] == 0)]
+    ant = df[(df["Ano"] == ano - 1) & (df["FlagMes"] == 0)]
     primeiro = ant.groupby(COL_UNIDADE)[col].min()
     return frozenset(
         cod for cod in UNIDADES
@@ -121,12 +133,11 @@ def identificar_lojas_novas(df: pd.DataFrame, ano: int) -> frozenset:
 
 
 def calcular_periodo(df: pd.DataFrame, nome: str, ano: int) -> Periodo:
-    flag_mes, flag_dia = PERIODOS[nome]
-    base = df[
-        (df["FlagMes"] == flag_mes)
-        & (df["FlagDia"] == flag_dia)
-        & (df[COL_UNIDADE].isin(UNIDADES))
-    ]
+    # O total considera todas as unidades da base (inclusive as fora da lista exibida).
+    base = df[_mascara_periodo(df, nome)]
+    atual_todas = base[base["Ano"] == ano]
+    anterior_todas = base[base["Ano"] == ano - 1]
+    base = base[base[COL_UNIDADE].isin(UNIDADES)]
     atual = base[base["Ano"] == ano]
     anterior = base[base["Ano"] == ano - 1]
 
@@ -142,7 +153,7 @@ def calcular_periodo(df: pd.DataFrame, nome: str, ano: int) -> Periodo:
     mesmas = _somar([i for cod, _, i in unidades if cod not in novas])
     return Periodo(
         nome=nome,
-        total=_indicadores(atual, anterior),
+        total=_indicadores(atual_todas, anterior_todas),
         total_mesmas_lojas=mesmas,
         unidades=unidades,
         lojas_novas=novas,
@@ -163,12 +174,7 @@ def _somar(itens: list[Indicadores]) -> Indicadores:
 
 
 def calcular_grupos(df_dpto: pd.DataFrame, nome: str, ano: int) -> list:
-    flag_mes, flag_dia = PERIODOS[nome]
-    base = df_dpto[
-        (df_dpto["FlagMes"] == flag_mes)
-        & (df_dpto["FlagDia"] == flag_dia)
-        & (df_dpto[COL_UNIDADE].isin(UNIDADES))
-    ]
+    base = df_dpto[_mascara_periodo(df_dpto, nome) & (df_dpto[COL_UNIDADE].isin(UNIDADES))]
     atual = base[base["Ano"] == ano]
     anterior = base[base["Ano"] == ano - 1]
 
