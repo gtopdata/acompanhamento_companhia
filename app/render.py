@@ -1,12 +1,15 @@
 """monta o contexto das paginas e gera o PDF (Jinja2 + Chromium via Playwright)"""
+import base64
 import os
 from datetime import date
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+from app import config
 from app import formatters as f
 from app.metrics import Indicadores, Periodo
+from app.unidades import LOJAS_NOVAS
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 MESES = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"]
@@ -30,28 +33,14 @@ def _ating_tom(valor):
     return _tom(valor, 1.0)
 
 
-def _compacta_mi(valor):
-    """R$ 82,60 mi (sempre em milhoes, como na proposta)"""
-    if f.vazio(valor):
-        return "-"
-    return f"R$ {f._br(valor / 1_000_000)} mi"
-
-
-def _extra_meta_margem(t: Indicadores) -> str:
-    if t.meta_margem is None:
-        return ""
-    return f"Meta de margem: {f.percentual(t.meta_margem)} | Desvio: {f.pontos_percentuais(t.desvio_margem)}"
-
-
 # ---------------------------------------------------------------- pagina 1
-def _cartao_resumo(titulo, datas, classe, p: Periodo, extra: str, extra_tom: str = ""):
+def _cartao_resumo(titulo, datas, classe, p: Periodo):
     t: Indicadores = p.total
     return {
         "titulo": titulo,
         "datas": datas,
         "classe": classe,
-        "venda_compacta": _compacta_mi(t.venda),
-        "venda_exata": f"R$ {f.inteiro(t.venda)}",
+        "venda": f"R$ {f.inteiro(t.venda)}",
         "meta_label": "Meta do dia" if p.nome == "dia" else "Meta acumulada até a data",
         "meta": f"R$ {f.inteiro(t.meta)}",
         "ating": f.percentual(t.atingimento),
@@ -63,8 +52,18 @@ def _cartao_resumo(titulo, datas, classe, p: Periodo, extra: str, extra_tom: str
         "ticket": f.ticket(t.ticket),
         "vs": f.percentual(t.vs_ano_anterior, mostrar_mais=True),
         "vs_tom": _sinal_tom(t.vs_ano_anterior),
-        "extra": extra,
-        "extra_tom": extra_tom,
+        "mostra_mesmas": p.nome != "dia",
+        "vs_mesmas": f.percentual(p.total_mesmas_lojas.vs_ano_anterior, mostrar_mais=True),
+        "vs_mesmas_tom": _sinal_tom(p.total_mesmas_lojas.vs_ano_anterior),
+        "lojas_novas": ", ".join(
+            f"{c} - {n}" for c, n, _ in p.unidades if c in LOJAS_NOVAS
+        ),
+        "meta_margem": f.percentual(t.meta_margem),
+        "desvio_margem": f.pontos_percentuais(t.desvio_margem),
+        "desvio_tom": _sinal_tom(t.desvio_margem),
+        "perda": f"R$ {f.inteiro(t.perda)}",
+        "perda_pct": f.percentual(t.perda_pct),
+        "mostra_perda_pct": p.nome != "dia",
     }
 
 
@@ -72,32 +71,21 @@ def pagina_resumo(rel, data_ref: date, com_departamentos: bool) -> dict:
     dia, mes, ano = rel["dia"], rel["mes"], rel["ano"]
     d = data_ref.strftime("%d/%m/%Y")
     cartoes = [
-        _cartao_resumo("DIA ANTERIOR", d, "azul", dia, ""),
-        _cartao_resumo(
-            "ACUMULADO DO MÊS", f"01/{data_ref:%m} a {d}", "verde-agua", mes,
-            _extra_meta_margem(mes.total), _sinal_tom(mes.total.desvio_margem),
-        ),
-        _cartao_resumo(
-            "ACUMULADO DO ANO", f"01/01 a {d}", "roxo", ano,
-            "Margem anual conforme o arquivo de origem.",
-        ),
+        _cartao_resumo("DIA ANTERIOR", d, "azul", dia),
+        _cartao_resumo("ACUMULADO DO MÊS", f"01/{data_ref:%m} a {d}", "verde-agua", mes),
+        _cartao_resumo("ACUMULADO DO ANO", f"01/01 a {d}", "roxo", ano),
     ]
-    destino = "unidades na pág. 2"
-    if com_departamentos:
-        destino += " e departamentos na pág. 3"
     return {
         "tipo": "resumo",
         "titulo": "Gestão do dia, mês e ano",
         "subtitulo": "Três horizontes de gestão | Metas e resultados sempre comparados dentro do mesmo período",
         "acento": "azul",
         "cartoes": cartoes,
-        "foco": f"Onde ficou o desvio de ontem? Consulte {destino}.",
-        # A base so tem uma coluna de meta; a meta total do periodo ainda nao esta disponivel
-        "meta_total_mes": "n/d",
-        "falta_mes": "n/d",
-        "meta_total_ano": "n/d",
-        "falta_ano": "n/d",
     }
+
+
+def _perdas(i: Indicadores):
+    return [_c(f.inteiro(i.perda)), _c(f.percentual(i.perda_pct))]
 
 
 # --------------------------------------------------------- paginas de unidades
@@ -139,11 +127,11 @@ def pagina_unidades(p: Periodo, data_ref: date) -> dict:
     }[p.nome]
 
     if p.nome == "dia":
-        colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Margem", "Cupons", "Ticket R$"]
+        colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Margem", "Cupons", "Ticket R$", "Perda R$", "Perda %"]
     elif p.nome == "mes":
-        colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Margem", "Desvio marg.", "vs. 2025"]
+        colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Margem", "Desvio marg.", "vs. 2025", "Perda R$", "Perda %"]
     else:
-        colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Margem", "vs. 2025", "Ticket R$"]
+        colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Margem", "vs. 2025", "Ticket R$", "Perda R$", "Perda %"]
 
     linhas = []
     for cod, nome, i in p.unidades:
@@ -163,7 +151,7 @@ def pagina_unidades(p: Periodo, data_ref: date) -> dict:
             extra = [_c(f.pontos_percentuais(i.desvio_margem), _sinal_tom(i.desvio_margem)), vs]
         else:
             extra = [vs, tk]
-        linhas.append({"unidade": f"{cod} - {nome}", "celulas": base + extra})
+        linhas.append({"unidade": f"{cod} - {nome}", "celulas": base + extra + _perdas(i)})
 
     nota1 = "Ordem fixa por código da unidade para facilitar a comparação entre dia, mês e ano. Saldo = venda - meta do período."
     nota2 = {
@@ -174,6 +162,8 @@ def pagina_unidades(p: Periodo, data_ref: date) -> dict:
 
     return {
         "tipo": "unidades",
+        "classe_tabela": "",
+        "coluna_inicial": "Unidade",
         "titulo": cfg["titulo"],
         "subtitulo": f"{cfg['sub']} | Venda das unidades conforme a origem; linhas de pré-venda fora desta tabela",
         "acento": cfg["acento"],
@@ -184,18 +174,89 @@ def pagina_unidades(p: Periodo, data_ref: date) -> dict:
     }
 
 
+
+# ---------------------------------------------------- paginas de departamentos
+def _cartoes_departamentos(p: Periodo):
+    deptos = [(nome, i) for _, _, itens in p.grupos for _, nome, i in itens if i.tem_meta and i.saldo < 0]
+    deptos.sort(key=lambda x: x[1].saldo)
+    return [
+        {"rotulo": f"VARIAÇÃO META R$ | {nome.upper()}", "valor": f.moeda_compacta(i.saldo), "tom": "neg",
+         "sub": f"{f.percentual(i.atingimento)} de atingimento"}
+        for nome, i in deptos[:3]
+    ]
+
+
+def pagina_departamentos(p: Periodo, data_ref: date) -> dict:
+    d = data_ref.strftime("%d/%m/%Y")
+    cfg = {
+        "dia": dict(titulo="Dia anterior | Departamentos", acento="azul", sub=d,
+                    colunas=["Meta do dia R$", "Venda do dia R$", "Atingimento", "Saldo R$", "Margem do dia", "Perda R$", "Perda %"],
+                    nota2="Comparação diária com 2025 e meta de margem diária não são exibidas neste recorte."),
+        "mes": dict(titulo="Acumulado do mês | Departamentos", acento="verde-agua", sub=f"01/{data_ref:%m} a {d}",
+                    colunas=["Meta acum. R$", "Venda acum. R$", "Ating.", "Saldo R$", "Margem", "Desvio marg.", "vs. 2025", "Perda R$", "Perda %"],
+                    nota2="Desvio de margem em pontos percentuais. Comparativos com 2025 calculados sobre o mesmo período do ano anterior."),
+        "ano": dict(titulo="Acumulado do ano | Departamentos", acento="roxo", sub=f"01/01 a {d}",
+                    colunas=["Meta acum. R$", "Venda acum. R$", "Ating.", "Saldo R$", "Margem", "vs. 2025", "Perda R$", "Perda %"],
+                    nota2="Meta acum. = meta até a data de referência."),
+    }[p.nome]
+
+    def celulas(i: Indicadores, forte: bool):
+        b = "b " if forte else ""
+        base = [
+            _c(f.inteiro(i.meta)),
+            _c(f.inteiro(i.venda)),
+            _c(f.percentual(i.atingimento), "b " + _ating_tom(i.atingimento)),
+            _c(f.saldo(i.saldo), "b " + _sinal_tom(i.saldo)),
+            _c(f.percentual(i.margem)),
+        ]
+        if p.nome == "mes":
+            base += [_c(f.pontos_percentuais(i.desvio_margem), _sinal_tom(i.desvio_margem)),
+                     _c(f.percentual(i.vs_ano_anterior, True), _sinal_tom(i.vs_ano_anterior))]
+        elif p.nome == "ano":
+            base += [_c(f.percentual(i.vs_ano_anterior, True), _sinal_tom(i.vs_ano_anterior))]
+        base += _perdas(i)
+        if forte:
+            base = [{**c, "c": ("b " + c["c"]).strip()} if "b" not in c["c"].split() else c for c in base]
+        return base
+
+    linhas = []
+    for nome_grupo, total, itens in p.grupos:
+        linhas.append({"unidade": nome_grupo, "grupo": True, "celulas": celulas(total, True)})
+        for _, nome, i in itens:
+            linhas.append({"unidade": nome, "grupo": False, "celulas": celulas(i, False)})
+
+    return {
+        "tipo": "unidades",
+        "classe_tabela": "dep",
+        "titulo": cfg["titulo"],
+        "subtitulo": f"{cfg['sub']} | Consolidado dos departamentos; linhas de pré-venda fora desta tabela",
+        "acento": cfg["acento"],
+        "cartoes": _cartoes_departamentos(p),
+        "coluna_inicial": "Grupo / departamento",
+        "colunas": cfg["colunas"],
+        "linhas": linhas,
+        "notas": ['Subtotais em azul. Ordem fixa de grupos e departamentos nos três períodos. Sem meta, atingimento e saldo ficam como "-".',
+                  cfg["nota2"]],
+    }
+
 # ------------------------------------------------------------------- render
 def montar_paginas(rel, data_ref: date) -> list[dict]:
-    # Paginas de departamentos entram aqui quando a base existir
-    paginas = [
-        pagina_resumo(rel, data_ref, com_departamentos=False),
-        pagina_unidades(rel["dia"], data_ref),
-        pagina_unidades(rel["mes"], data_ref),
-        pagina_unidades(rel["ano"], data_ref),
-    ]
+    com_deptos = bool(rel["dia"].grupos)
+    paginas = [pagina_resumo(rel, data_ref, com_departamentos=com_deptos)]
+    for nome in ("dia", "mes", "ano"):
+        paginas.append(pagina_unidades(rel[nome], data_ref))
+        if com_deptos:
+            paginas.append(pagina_departamentos(rel[nome], data_ref))
     for n, pg in enumerate(paginas, 1):
         pg["num"] = f"{n:02d} / {len(paginas):02d}"
     return paginas
+
+
+def _logo_uri():
+    arq = config.INPUT_DIR / "logo.png"
+    if not arq.exists():
+        return None
+    return "data:image/png;base64," + base64.b64encode(arq.read_bytes()).decode()
 
 
 def renderizar_html(rel, data_ref: date) -> str:
@@ -207,6 +268,7 @@ def renderizar_html(rel, data_ref: date) -> str:
         paginas=montar_paginas(rel, data_ref),
         data_cabecalho=f"{data_ref.day:02d} {MESES[data_ref.month - 1]} {data_ref.year}",
         data_ref=data_ref.strftime("%d/%m/%Y"),
+        logo_uri=_logo_uri(),
         page_w=PAGE_W,
         page_h=PAGE_H,
     )
@@ -233,5 +295,20 @@ def gerar_pdf(html: str, destino: Path) -> Path:
             print_background=True,
             prefer_css_page_size=True,
         )
+        browser.close()
+    return destino
+
+
+def gerar_imagem(html: str, destino: Path, largura: int = 700) -> Path:
+    """Captura o HTML (ex.: corpo do e-mail) como PNG, bom para compartilhar no WhatsApp."""
+    from playwright.sync_api import sync_playwright
+
+    canal = os.environ.get("PLAYWRIGHT_CHANNEL", "msedge" if os.name == "nt" else "") or None
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel=canal)
+        page = browser.new_page(viewport={"width": largura, "height": 900}, device_scale_factor=2)
+        page.set_content(html, wait_until="load")
+        page.screenshot(path=str(destino), full_page=True)
         browser.close()
     return destino

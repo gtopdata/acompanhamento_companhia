@@ -10,9 +10,11 @@ from datetime import date
 
 import pandas as pd
 
-from app.unidades import UNIDADES
+from app.departamentos import GRUPOS
+from app.unidades import LOJAS_NOVAS, UNIDADES
 
 COL_UNIDADE = "%IdUnidade"
+COL_DEPTO = "%IdDepartamento"
 
 PERIODOS = {
     "dia": (1, 1),
@@ -35,6 +37,7 @@ class Indicadores:
     margem_valor: float = 0.0
     meta_margem_valor: float = 0.0
     cupons: float = 0.0
+    perda: float = 0.0
     venda_ano_anterior: float | None = None
 
     @property
@@ -64,6 +67,10 @@ class Indicadores:
         return self.margem - self.meta_margem
 
     @property
+    def perda_pct(self):
+        return _div(self.perda, self.venda)
+
+    @property
     def ticket(self):
         return _div(self.venda, self.cupons)
 
@@ -77,7 +84,10 @@ class Indicadores:
 class Periodo:
     nome: str
     total: Indicadores
+    total_mesmas_lojas: Indicadores
     unidades: list = field(default_factory=list)  # [(codigo, nome, Indicadores)]
+    # [(nome_grupo, Indicadores, [(id, nome, Indicadores)])]; vazio sem base de departamentos
+    grupos: list = field(default_factory=list)
 
 
 def _indicadores(linhas: pd.DataFrame, linhas_ant: pd.DataFrame) -> Indicadores:
@@ -87,7 +97,8 @@ def _indicadores(linhas: pd.DataFrame, linhas_ant: pd.DataFrame) -> Indicadores:
         meta=float(linhas["Meta Venda"].sum()),
         margem_valor=float(linhas["Margem"].sum()),
         meta_margem_valor=float(linhas["Meta Margem"].sum()),
-        cupons=float(linhas["Qtde. Dcto"].sum()),
+        cupons=float(linhas["Qtde. Dcto"].sum()) if "Qtde. Dcto" in linhas else 0.0,
+        perda=float(linhas["Perda"].sum()),
         venda_ano_anterior=None if venda_ant is None else float(venda_ant),
     )
 
@@ -110,8 +121,56 @@ def calcular_periodo(df: pd.DataFrame, nome: str, ano: int) -> Periodo:
         )
         unidades.append((codigo, nome_unidade, ind))
 
-    return Periodo(nome=nome, total=_indicadores(atual, anterior), unidades=unidades)
+    mesmas = _somar([i for cod, _, i in unidades if cod not in LOJAS_NOVAS])
+    return Periodo(
+        nome=nome,
+        total=_indicadores(atual, anterior),
+        total_mesmas_lojas=mesmas,
+        unidades=unidades,
+    )
 
 
-def calcular_relatorio(df: pd.DataFrame, data_ref: date) -> dict[str, Periodo]:
-    return {nome: calcular_periodo(df, nome, data_ref.year) for nome in PERIODOS}
+def _somar(itens: list[Indicadores]) -> Indicadores:
+    anteriores = [i.venda_ano_anterior for i in itens if i.venda_ano_anterior is not None]
+    return Indicadores(
+        venda=sum(i.venda for i in itens),
+        meta=sum(i.meta for i in itens),
+        margem_valor=sum(i.margem_valor for i in itens),
+        meta_margem_valor=sum(i.meta_margem_valor for i in itens),
+        cupons=sum(i.cupons for i in itens),
+        perda=sum(i.perda for i in itens),
+        venda_ano_anterior=sum(anteriores) if anteriores else None,
+    )
+
+
+def calcular_grupos(df_dpto: pd.DataFrame, nome: str, ano: int) -> list:
+    flag_mes, flag_dia = PERIODOS[nome]
+    base = df_dpto[
+        (df_dpto["FlagMes"] == flag_mes)
+        & (df_dpto["FlagDia"] == flag_dia)
+        & (df_dpto[COL_UNIDADE].isin(UNIDADES))
+    ]
+    atual = base[base["Ano"] == ano]
+    anterior = base[base["Ano"] == ano - 1]
+
+    grupos = []
+    for nome_grupo, deptos in GRUPOS:
+        itens = []
+        for id_depto, nome_depto in deptos:
+            ind = _indicadores(
+                atual[atual[COL_DEPTO] == id_depto],
+                anterior[anterior[COL_DEPTO] == id_depto],
+            )
+            itens.append((id_depto, nome_depto, ind))
+        grupos.append((nome_grupo, _somar([i for _, _, i in itens]), itens))
+    return grupos
+
+
+def calcular_relatorio(
+    df: pd.DataFrame, data_ref: date, df_dpto: pd.DataFrame | None = None
+) -> dict[str, Periodo]:
+    rel = {nome: calcular_periodo(df, nome, data_ref.year) for nome in PERIODOS}
+    if df_dpto is not None:
+        for nome, periodo in rel.items():
+            periodo.grupos = calcular_grupos(df_dpto, nome, data_ref.year)
+    return rel

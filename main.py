@@ -23,7 +23,9 @@ def main():
     )
 
     df = extract.load_data(config.INPUT_DIR / "fato_gestao_diaria_loja.parquet")
-    rel = metrics.calcular_relatorio(df, data_ref)
+    arq_dpto = config.INPUT_DIR / "fato_gestao_diaria_loja_dpto.parquet"
+    df_dpto = extract.load_data(arq_dpto) if arq_dpto.exists() else None
+    rel = metrics.calcular_relatorio(df, data_ref, df_dpto)
     html = render.renderizar_html(rel, data_ref)
 
     (config.OUTPUT_DIR / "relatorio.html").write_text(html, encoding="utf-8")
@@ -31,5 +33,37 @@ def main():
     print(f"PDF gerado: {pdf}")
 
 
+
 if __name__ == "__main__":
     main()
+
+# import pandas as pd
+# pd.set_option("display.max_columns", None)
+
+# df1 = extract.load_data(config.INPUT_DIR / "dim_departamento.parquet")
+# df2 = extract.load_data(config.INPUT_DIR / "dim_unidade.parquet")
+# df3 = extract.load_data(config.INPUT_DIR / "fato_gestao_diaria_loja_dpto.parquet")
+# df4 = extract.load_data(config.INPUT_DIR / "fato_gestao_diaria_loja.parquet")
+    
+
+# df1.to_excel(config.OUTPUT_DIR / "df1.xlsx")
+# df2.to_excel(config.OUTPUT_DIR / "df2.xlsx")
+# df3.to_excel(config.OUTPUT_DIR / "df3.xlsx")
+# df4.to_excel(config.OUTPUT_DIR / "df4.xlsx")
+
+
+
+# print(df1.head(10))
+# print(df1.columns)
+
+
+# print(df2.head(10))
+# print(df2.columns)
+
+
+# print(df3.head(10))
+# print(df3.columns)
+
+
+# print(df4.head(10))
+# print(df4.columns)
