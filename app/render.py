@@ -9,7 +9,6 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from app import config
 from app import formatters as f
 from app.metrics import Indicadores, Periodo
-from app.unidades import LOJAS_NOVAS
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 MESES = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"]
@@ -56,7 +55,7 @@ def _cartao_resumo(titulo, datas, classe, p: Periodo):
         "vs_mesmas": f.percentual(p.total_mesmas_lojas.vs_ano_anterior, mostrar_mais=True),
         "vs_mesmas_tom": _sinal_tom(p.total_mesmas_lojas.vs_ano_anterior),
         "lojas_novas": ", ".join(
-            f"{c} - {n}" for c, n, _ in p.unidades if c in LOJAS_NOVAS
+            f"{c} - {n}" for c, n, _ in p.unidades if c in p.lojas_novas
         ),
         "meta_margem": f.percentual(t.meta_margem),
         "desvio_margem": f.pontos_percentuais(t.desvio_margem),
@@ -81,6 +80,9 @@ def pagina_resumo(rel, data_ref: date, com_departamentos: bool) -> dict:
         "subtitulo": "Três horizontes de gestão | Metas e resultados sempre comparados dentro do mesmo período",
         "acento": "azul",
         "cartoes": cartoes,
+        "nota_rodape": "Mesmas lojas: exclui lojas novas ("
+        + (", ".join(c["lojas_novas"] for c in cartoes[1:2] if c["lojas_novas"]) or "nenhuma")
+        + ")",
     }
 
 

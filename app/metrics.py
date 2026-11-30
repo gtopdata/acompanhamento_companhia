@@ -11,7 +11,7 @@ from datetime import date
 import pandas as pd
 
 from app.departamentos import GRUPOS
-from app.unidades import LOJAS_NOVAS, UNIDADES
+from app.unidades import NAO_LOJAS, UNIDADES
 
 COL_UNIDADE = "%IdUnidade"
 COL_DEPTO = "%IdDepartamento"
@@ -88,6 +88,7 @@ class Periodo:
     unidades: list = field(default_factory=list)  # [(codigo, nome, Indicadores)]
     # [(nome_grupo, Indicadores, [(id, nome, Indicadores)])]; vazio sem base de departamentos
     grupos: list = field(default_factory=list)
+    lojas_novas: frozenset = frozenset()  # codigos; ver identificar_lojas_novas
 
 
 def _indicadores(linhas: pd.DataFrame, linhas_ant: pd.DataFrame) -> Indicadores:
@@ -100,6 +101,22 @@ def _indicadores(linhas: pd.DataFrame, linhas_ant: pd.DataFrame) -> Indicadores:
         cupons=float(linhas["Qtde. Dcto"].sum()) if "Qtde. Dcto" in linhas else 0.0,
         perda=float(linhas["Perda"].sum()),
         venda_ano_anterior=None if venda_ant is None else float(venda_ant),
+    )
+
+
+def identificar_lojas_novas(df: pd.DataFrame, ano: int) -> frozenset:
+    """Loja nova = 'Primeiro Mês Venda' do ano anterior diferente de 1 (nao vendia em janeiro).
+
+    CDs e a 008 (NAO_LOJAS) nunca sao consideradas. Sem a coluna na base, retorna vazio.
+    """
+    col = next((c for c in df.columns if c.startswith("Primeiro M") and c.endswith("s Venda")), None)
+    if col is None:
+        return frozenset()
+    ant = df[(df["Ano"] == ano - 1) & (df["FlagMes"] == 0) & (df["FlagDia"] == 0)]
+    primeiro = ant.groupby(COL_UNIDADE)[col].min()
+    return frozenset(
+        cod for cod in UNIDADES
+        if cod not in NAO_LOJAS and (cod not in primeiro.index or primeiro[cod] != 1)
     )
 
 
@@ -121,12 +138,14 @@ def calcular_periodo(df: pd.DataFrame, nome: str, ano: int) -> Periodo:
         )
         unidades.append((codigo, nome_unidade, ind))
 
-    mesmas = _somar([i for cod, _, i in unidades if cod not in LOJAS_NOVAS])
+    novas = identificar_lojas_novas(df, ano)
+    mesmas = _somar([i for cod, _, i in unidades if cod not in novas])
     return Periodo(
         nome=nome,
         total=_indicadores(atual, anterior),
         total_mesmas_lojas=mesmas,
         unidades=unidades,
+        lojas_novas=novas,
     )
 
 

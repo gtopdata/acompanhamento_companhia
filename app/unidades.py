@@ -37,8 +37,5 @@ UNIDADES = {
     "411": "Marg.Esq.Gaspar",
 }
 
-# Lojas novas: sem venda em janeiro do ano anterior (nao entram em "mesmas lojas").
-# A base atual nao traz venda mensal, entao esta lista e mantida a mao ate o coordenador
-# fornecer a venda de janeiro do ano anterior por unidade.
-# A confirmar: 018 e 405 (padrao de venda de 2025 sugere abertura parcial no ano).
-LOJAS_NOVAS = {"007"}
+# Nao sao lojas: 001-006 (centros de distribuicao) e 008. Nunca sao avaliadas como "loja nova".
+NAO_LOJAS = {"001", "002", "003", "004", "005", "006", "008"}

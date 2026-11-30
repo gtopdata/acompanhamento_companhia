@@ -4,37 +4,160 @@ from html import escape
 
 from app import formatters as f
 from app.metrics import Periodo
+from app.sinais import FAIXA_ATING_PLAUSIVEL, distorcoes
 
-NAVY, MUTED, LINE = "#08254f", "#5f6f89", "#dde4f0"
-POS, NEG = "#1a7a4c", "#b83a47"
-AZUL, AMBAR = "#2b6bff", "#c77d0a"
+NAVY, MUTED, LINE, SOFT = "#08254f", "#5f6f89", "#dde4f0", "#f3f6fb"
+POS, NEG, AMBAR_TX = "#1a7a4c", "#b83a47", "#8a5a00"
+BG_NEG, BG_AMBAR, BG_POS = "#fbe3e5", "#fff1d6", "#e3f3ea"
+
+TD = "padding:7px 8px;border-bottom:1px solid #e8edf6;font-size:12px;"
 
 
-def _kpi(rotulo: str, p: Periodo) -> str:
-    t = p.total
-    cor = POS if (t.atingimento or 0) >= 1 else NEG
-    return (
-        f'<td style="width:33.33%;padding:0 4px"><div style="padding:12px 14px;border:1px solid {LINE};border-radius:10px;background:#fff">'
-        f'<div style="font-size:11px;font-weight:700;color:{MUTED};letter-spacing:.3px">{rotulo}</div>'
-        f'<div style="font-size:22px;font-weight:700;color:{cor};margin-top:4px">{f.percentual(t.atingimento)}</div>'
-        f'<div style="font-size:12px;color:{MUTED};margin-top:2px">{f.moeda_compacta(t.saldo, True)} vs. meta</div>'
-        f"</div></td>"
+# ------------------------------------------------------------ celulas coloridas
+def _cell(texto: str, estilo: str = "", align: str = "right") -> str:
+    nowrap = "white-space:nowrap;" if align == "right" else ""
+    return f'<td style="{TD}text-align:{align};{nowrap}{estilo}">{texto}</td>'
+
+
+def _ating(a) -> str:
+    """Formatacao condicional do atingimento: vermelho < 80%, ambar < 95%, verde >= 100%."""
+    if a is None:
+        return _cell("-")
+    if a < 0.80:
+        est = f"background:{BG_NEG};color:{NEG};font-weight:700;"
+    elif a < 0.95:
+        est = f"background:{BG_AMBAR};color:{AMBAR_TX};font-weight:700;"
+    elif a >= 1:
+        est = f"background:{BG_POS};color:{POS};font-weight:700;"
+    else:
+        est = f"color:{NAVY};font-weight:700;"
+    return _cell(f.percentual(a), est)
+
+
+def _sinal(valor, texto: str) -> str:
+    if valor is None:
+        return _cell("-")
+    return _cell(texto, f"color:{POS if valor >= 0 else NEG};")
+
+
+def _tabela(
+    titulo: str, cabecalho: list[str], linhas: list[str], legenda: str = "", esq: int = 1, w0: str = "30%"
+) -> str:
+    ths = "".join(
+        f'<th style="padding:8px;font-size:11px;color:#fff;background:{NAVY};text-align:'
+        f'{"left" if i < esq else "right"};{"width:" + w0 + ";" if i == 0 else ""}">{h}</th>'
+        for i, h in enumerate(cabecalho)
     )
+    leg = f'<div style="font-size:11px;color:{MUTED};margin-top:6px">{legenda}</div>' if legenda else ""
+    return (
+        f'<div style="margin-top:22px;font-size:13px;font-weight:700;color:{NAVY}">{titulo}</div>'
+        f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0" '
+        f'style="margin-top:8px;border-collapse:collapse;background:#fff;border:1px solid {LINE}">'
+        f"<tr>{ths}</tr>{''.join(linhas)}</table>{leg}"
+    )
+
+
+# ------------------------------------------------------------------- blocos
+def _resultados(rel: dict[str, Periodo], data_ref: date) -> str:
+    d = data_ref.strftime("%d/%m")
+    nomes = {
+        "dia": f"Dia anterior ({d})",
+        "mes": f"Mês (01/{data_ref:%m} a {d})",
+        "ano": f"Ano (01/01 a {d})",
+    }
+    linhas = []
+    for k in ("dia", "mes", "ano"):
+        p = rel[k]
+        t, m = p.total, p.total_mesmas_lojas
+        linhas.append(
+            f"<tr>{_cell(f'<b>{nomes[k]}</b>', '', 'left')}"
+            f"{_cell(f.moeda_compacta(t.venda))}"
+            f"{_cell(f.moeda_compacta(t.meta))}"
+            f"{_ating(t.atingimento)}"
+            f"{_sinal(t.vs_ano_anterior, f.percentual(t.vs_ano_anterior, True))}"
+            f"{_sinal(m.vs_ano_anterior, f.percentual(m.vs_ano_anterior, True))}</tr>"
+        )
+    return _tabela(
+        "Resultado do período",
+        ["Período", "Vendas", "Meta até a data", "% da meta", "vs. 2025 (todas as lojas)", "vs. 2025 (mesmas lojas)"],
+        linhas,
+        "% da meta = vendas realizadas ÷ meta acumulada até a data. "
+        "vs. 2025 = crescimento sobre o mesmo período do ano anterior; "
+        "&ldquo;mesmas lojas&rdquo; exclui lojas novas. O comparativo do dia não está disponível.",
+    )
+
+
+def _tabela_unidades(rel: dict[str, Periodo]) -> str:
+    dia = {c: i for c, _, i in rel["dia"].unidades}
+    pior = sorted((x for x in rel["mes"].unidades if x[2].tem_meta), key=lambda x: x[2].saldo)[:5]
+    linhas = []
+    for cod, nome, i in pior:
+        desvio = None if i.desvio_margem is None else i.desvio_margem
+        linhas.append(
+            f"<tr>{_cell(escape(f'{cod} - {nome}'), '', 'left')}"
+            f"{_ating(i.atingimento)}"
+            f"{_sinal(i.saldo, f.moeda_compacta(i.saldo, True))}"
+            f"{_ating(dia[cod].atingimento)}"
+            f"{_sinal(i.vs_ano_anterior, f.percentual(i.vs_ano_anterior, True))}"
+            f"{_sinal(desvio, f.pontos_percentuais(desvio) if desvio is not None else '-')}</tr>"
+        )
+    return _tabela(
+        "Unidades com maior distância da meta no mês",
+        ["Unidade", "% da meta (mês)", "Saldo vs. meta (mês)", "% da meta (dia)", "vs. 2025 (mês)", "Margem vs. meta"],
+        linhas,
+    )
+
+
+def _tabela_departamentos(rel: dict[str, Periodo]) -> str:
+    lo, hi = FAIXA_ATING_PLAUSIVEL
+    itens = [
+        i for _, _, g in rel["mes"].grupos for i in g
+        if i[2].tem_meta and lo <= i[2].atingimento <= hi
+    ]
+    pior = sorted(itens, key=lambda x: x[2].saldo)[:5]
+    linhas = []
+    for _, nome, i in pior:
+        desvio = i.desvio_margem
+        linhas.append(
+            f"<tr>{_cell(escape(nome), '', 'left')}"
+            f"{_ating(i.atingimento)}"
+            f"{_sinal(i.saldo, f.moeda_compacta(i.saldo, True))}"
+            f"{_sinal(i.vs_ano_anterior, f.percentual(i.vs_ano_anterior, True))}"
+            f"{_sinal(desvio, f.pontos_percentuais(desvio) if desvio is not None else '-')}</tr>"
+        )
+    return _tabela(
+        "Departamentos com maior distância da meta no mês",
+        ["Departamento", "% da meta (mês)", "Saldo vs. meta (mês)", "vs. 2025 (mês)", "Margem vs. meta"],
+        linhas,
+        "Departamentos com meta possivelmente desalinhada ficam fora deste ranking e aparecem na tabela de dados a conferir.",
+    )
+
+
+def _tabela_distorcoes(rel: dict[str, Periodo]) -> str:
+    itens = distorcoes(rel)
+    if not itens:
+        return ""
+    linhas = [
+        f"<tr>{_cell(escape(x['item']), '', 'left')}"
+        f"{_cell(escape(x['indicador']), f'color:{AMBAR_TX};font-weight:700;background:{BG_AMBAR};')}"
+        f"{_cell(escape(x['obs']), f'color:{MUTED};', 'left')}</tr>"
+        for x in itens
+    ]
+    return _tabela("Dados a conferir", ["Item", "Indicador", "Observação"], linhas, esq=3, w0="28%")
 
 
 def _item(i: dict) -> str:
     alta = i["prioridade"] == "alta"
-    cor = NEG if alta else AMBAR
-    tag = "PRIORIDADE ALTA" if alta else "ATENÇÃO"
+    cor = NEG if alta else "#c77d0a"
     return (
-        f'<div style="border:1px solid {LINE};border-left:4px solid {cor};border-radius:10px;background:#fff;'
-        f'padding:14px 16px;margin-top:12px">'
-        f'<div style="font-size:11px;font-weight:700;color:{cor};letter-spacing:.4px">{tag}</div>'
-        f'<div style="font-size:16px;font-weight:700;color:{NAVY};margin:4px 0 8px">{escape(i["titulo"])}</div>'
-        f'<div style="font-size:13px;color:#33415c;line-height:1.5"><b>O que os dados mostram:</b> {escape(i["evidencia"])}</div>'
-        f'<div style="font-size:13px;color:#33415c;line-height:1.5;margin-top:6px"><b>Hipótese:</b> {escape(i["hipotese"])}</div>'
-        f'<div style="font-size:13px;color:{NAVY};line-height:1.5;margin-top:8px;padding:8px 10px;'
-        f'background:#e8eefb;border-radius:8px"><b>Ação sugerida:</b> {escape(i["acao"])}</div>'
+        f'<div style="border:1px solid {LINE};border-left:4px solid {cor};border-radius:8px;background:#fff;'
+        f'padding:11px 14px;margin-top:10px">'
+        f'<div style="font-size:14px;font-weight:700;color:{NAVY}">{escape(i["titulo"])}</div>'
+        f'<div style="font-size:12.5px;color:#33415c;line-height:1.5;margin-top:5px">{escape(i["evidencia"])}</div>'
+        f'<div style="font-size:12.5px;color:{MUTED};line-height:1.5;margin-top:3px">'
+        f'<b>Possível leitura:</b> {escape(i["possivel_leitura"])}</div>'
+        f'<div style="font-size:12.5px;color:{NAVY};line-height:1.5;margin-top:3px">'
+        f'<b>Para validar:</b> {escape(i["verificar"])}</div>'
         f"</div>"
     )
 
@@ -44,38 +167,29 @@ def montar_email(
 ) -> str:
     """logo_uri so e usado na versao em imagem (clientes de e-mail bloqueiam data URI)."""
     d = data_ref.strftime("%d/%m/%Y")
-    kpis = (
-        f'<table role="presentation" width="100%" cellspacing="0" style="border-collapse:separate;margin:0 -4px;width:calc(100% + 8px)">'
-        f"<tr>{_kpi('DIA ANTERIOR', rel['dia'])}{_kpi('MÊS', rel['mes'])}{_kpi('ANO', rel['ano'])}</tr></table>"
-    )
     if briefing:
-        itens = "".join(_item(i) for i in briefing["itens"])
-        if not briefing["itens"]:
+        resumo = (
+            f'<div style="font-size:14px;color:#33415c;line-height:1.55;margin-top:16px">{escape(briefing["resumo"])}</div>'
+        )
+        if briefing["itens"]:
             itens = (
-                f'<div style="margin-top:12px;padding:14px 16px;border:1px solid {LINE};border-radius:10px;'
-                f'background:#fff;font-size:13px;color:{MUTED}">Nenhum ponto exige ação específica hoje.</div>'
+                f'<div style="margin-top:18px;font-size:13px;font-weight:700;color:{NAVY}">Pontos de atenção</div>'
+                + "".join(_item(i) for i in briefing["itens"])
             )
+        else:
+            itens = ""
         destaque = (
-            f'<div style="margin-top:12px;padding:12px 16px;border-radius:10px;background:#e6f4ec;'
-            f'font-size:13px;color:{POS};line-height:1.5"><b>Funcionando bem:</b> '
+            f'<div style="margin-top:14px;padding:10px 14px;border-radius:8px;background:{BG_POS};'
+            f'font-size:12.5px;color:{POS};line-height:1.5"><b>Em destaque:</b> '
             f'{escape(briefing["destaque_positivo"])}</div>'
             if briefing.get("destaque_positivo") else ""
         )
-        alertas = "".join(
-            f'<li style="margin-top:4px">{escape(a)}</li>' for a in briefing.get("alertas_dados", [])
-        )
-        alertas = (
-            f'<div style="margin-top:16px;font-size:12px;color:{MUTED}"><b>Pontos de atenção nos dados</b>'
-            f'<ul style="margin:6px 0 0 18px;padding:0">{alertas}</ul></div>' if alertas else ""
-        )
-        corpo = (
-            f'<div style="font-size:14px;color:#33415c;line-height:1.55;margin-top:18px">{escape(briefing["resumo"])}</div>'
-            f"{itens}{destaque}{alertas}"
-        )
+        texto_resumo, texto_itens = resumo, itens + destaque
     else:
-        corpo = (
-            f'<div style="font-size:13px;color:{MUTED};margin-top:18px">'
-            f"O briefing automático não ficou disponível hoje. O relatório completo segue em anexo.</div>"
+        texto_itens = ""
+        texto_resumo = (
+            f'<div style="font-size:12.5px;color:{MUTED};margin-top:16px">'
+            f"A leitura automática não ficou disponível hoje; seguem as tabelas e o relatório em anexo.</div>"
         )
 
     logo = (
@@ -84,17 +198,21 @@ def montar_email(
     )
     return f"""<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>Gestão de resultados - {d}</title></head>
-<body style="margin:0;background:#f3f6fb;font-family:'Segoe UI',Arial,sans-serif">
+<body style="margin:0;background:{SOFT};font-family:'Segoe UI',Arial,sans-serif">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:20px 12px">
 <table role="presentation" width="640" cellspacing="0" cellpadding="0" style="max-width:640px;width:100%">
 <tr><td style="background:{NAVY};border-radius:12px 12px 0 0;padding:20px 24px">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td>
 <div style="font-size:11px;font-weight:700;color:#c3cfeb;letter-spacing:.4px">GRUPO GTOP / GESTÃO DE RESULTADOS</div>
-<div style="font-size:22px;font-weight:700;color:#fff;margin-top:4px">Briefing do dia · {d}</div></td>{logo}</tr></table></td></tr>
-<tr><td style="padding:18px 24px 24px;background:#f3f6fb">
-{kpis}
-{corpo}
+<div style="font-size:22px;font-weight:700;color:#fff;margin-top:4px">Resumo do dia · {d}</div></td>{logo}</tr></table></td></tr>
+<tr><td style="padding:6px 24px 24px;background:{SOFT}">
+{texto_resumo}
+{_resultados(rel, data_ref)}
+{texto_itens}
+{_tabela_unidades(rel)}
+{_tabela_departamentos(rel)}
+{_tabela_distorcoes(rel)}
 <div style="margin-top:22px;padding-top:12px;border-top:1px solid {LINE};font-size:11px;color:{MUTED};line-height:1.5">
-O relatório completo (unidades e departamentos) segue em anexo em PDF.
-Os apontamentos acima foram gerados por IA a partir dos dados do relatório; as hipóteses precisam de validação antes de virar decisão.</div>
+O relatório completo (unidades e departamentos) segue em anexo em PDF. A leitura acima foi gerada
+por IA a partir dos dados do relatório; as possíveis leituras são hipóteses a validar com as áreas responsáveis.</div>
 </td></tr></table></td></tr></table></body></html>"""

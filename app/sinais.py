@@ -12,7 +12,6 @@ import pandas as pd
 
 from app.departamentos import GRUPOS
 from app.metrics import COL_DEPTO, COL_UNIDADE, Indicadores, Periodo
-from app.unidades import LOJAS_NOVAS
 
 NOMES_DEPTO = {id_: nome for _, deptos in GRUPOS for id_, nome in deptos}
 
@@ -249,7 +248,7 @@ def coletar_sinais(
         "vs_ano_anterior_mesmas_lojas": {
             "mes": _r(mes.total_mesmas_lojas.vs_ano_anterior),
             "ano": _r(ano.total_mesmas_lojas.vs_ano_anterior),
-            "lojas_novas_excluidas": [f"{c} - {n}" for c, n, _ in mes.unidades if c in LOJAS_NOVAS],
+            "lojas_novas_excluidas": [f"{c} - {n}" for c, n, _ in mes.unidades if c in mes.lojas_novas],
         },
         "ritmo_mes": ritmo,
         "venda_mes_de_unidades_sem_meta_incluida_no_total": _r(sem_meta_mes, 0),
@@ -279,3 +278,38 @@ def coletar_sinais(
         for x in lista:
             x.pop("_cod", None)
     return sinais
+
+
+def distorcoes(rel: dict[str, Periodo]) -> list[dict]:
+    """Pontos de dados que merecem conferencia (deterministico, sem IA)."""
+    out = []
+    mes = rel["mes"]
+    lo, hi = FAIXA_ATING_PLAUSIVEL
+    for _, _, itens in mes.grupos:
+        for _, nome, i in itens:
+            if i.tem_meta and not (lo <= i.atingimento <= hi):
+                out.append({"item": f"Departamento {nome}",
+                            "indicador": f"{_pct(i.atingimento)} da meta no mês",
+                            "obs": "Meta possivelmente desalinhada com a venda; validar o cadastro."})
+            elif not i.tem_meta and i.venda >= 100_000:
+                out.append({"item": f"Departamento {nome}",
+                            "indicador": f"{_brl(i.venda)} vendidos sem meta",
+                            "obs": "Venda sem meta cadastrada."})
+    for cod, nome, i in mes.unidades:
+        if not i.tem_meta and i.venda >= 100_000:
+            out.append({"item": f"Unidade {cod} - {nome}",
+                        "indicador": f"{_brl(i.venda)} vendidos sem meta",
+                        "obs": "Entra no total, mas não tem meta cadastrada."})
+        elif i.vs_ano_anterior is not None and abs(i.vs_ano_anterior) > 0.5 and cod not in mes.lojas_novas:
+            out.append({"item": f"Unidade {cod} - {nome}",
+                        "indicador": f"{i.vs_ano_anterior*100:+.1f}% vs. 2025 no mês".replace(".", ","),
+                        "obs": "Variação atípica; confirmar se houve mudança na unidade."})
+    return out[:6]
+
+
+def _pct(v: float) -> str:
+    return f"{v*100:.2f}%".replace(".", ",")
+
+
+def _brl(v: float) -> str:
+    return "R$ " + f"{v:,.0f}".replace(",", ".")
