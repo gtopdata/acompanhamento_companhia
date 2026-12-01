@@ -8,7 +8,8 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from app import config
 from app import formatters as f
-from app.metrics import Indicadores, Periodo
+from app.metrics import Indicadores, Periodo, _somar
+from app.unidades import ORDEM_BANDEIRAS, bandeiras_por_unidade
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 MESES = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"]
@@ -136,6 +137,8 @@ def pagina_unidades(p: Periodo, data_ref: date) -> dict:
         colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Margem", "vs. 2025", "Dctos", "Ticket R$", "Perda R$", "Perda %"]
 
     linhas = []
+    por_bandeira: dict = {}
+    bandeira_de = bandeiras_por_unidade(config.INPUT_DIR / "dim_unidade.parquet")
     for cod, nome, i in p.unidades:
         base = [
             _c(f.inteiro(i.meta)),
@@ -153,9 +156,39 @@ def pagina_unidades(p: Periodo, data_ref: date) -> dict:
             extra = [_c(f.pontos_percentuais(i.desvio_margem), _sinal_tom(i.desvio_margem)), vs, cupons, tk]
         else:
             extra = [vs, cupons, tk]
-        linhas.append({"unidade": f"{cod} - {nome}", "celulas": base + extra + _perdas(i)})
+        celulas_un = base + extra + _perdas(i)
+        por_bandeira.setdefault(bandeira_de.get(cod), []).append((cod, nome, i, celulas_un))
 
-    nota1 = "Ordem fixa por código da unidade para facilitar a comparação entre dia, mês e ano. Saldo = venda - meta do período."
+    def _celulas_subtotal(i: Indicadores) -> list:
+        sub = [
+            _c(f.inteiro(i.meta)), _c(f.inteiro(i.venda)),
+            _c(f.percentual(i.atingimento), "b " + _ating_tom(i.atingimento)),
+            _c(f.saldo(i.saldo), "b " + _sinal_tom(i.saldo)), _c(f.percentual(i.margem)),
+        ]
+        vs_s = _c(f.percentual(i.vs_ano_anterior, True), _sinal_tom(i.vs_ano_anterior))
+        tk_s, cp_s = _c(f.ticket(i.ticket)), _c(f.inteiro(i.cupons))
+        if p.nome == "dia":
+            sub += [cp_s, tk_s]
+        elif p.nome == "mes":
+            sub += [_c(f.pontos_percentuais(i.desvio_margem), _sinal_tom(i.desvio_margem)), vs_s, cp_s, tk_s]
+        else:
+            sub += [vs_s, cp_s, tk_s]
+        return sub + _perdas(i)
+
+    ordem = [b for b in ORDEM_BANDEIRAS if b in por_bandeira] + [
+        b for b in por_bandeira if b not in ORDEM_BANDEIRAS and b is not None
+    ]
+    if por_bandeira.get(None):
+        ordem.append(None)
+    for b in ordem:
+        itens_b = por_bandeira[b]
+        if b is not None:
+            total_b = _somar([x[2] for x in itens_b])
+            linhas.append({"unidade": b, "grupo": True, "celulas": _celulas_subtotal(total_b)})
+        for cod, nome, _, cel in itens_b:
+            linhas.append({"unidade": f"{cod} - {nome}", "grupo": False, "celulas": cel})
+
+    nota1 = "Subtotais em azul por bandeira (dimensão de unidades). Ordem fixa por código dentro de cada bandeira. Saldo = venda - meta do período."
     nota2 = {
         "dia": "Meta zero: atingimento e saldo não calculados. Dctos = Cupons / Notas; ticket = venda ÷ Dctos.",
         "mes": 'Desvio de margem = margem realizada - meta de margem, em pontos percentuais. Dctos = Cupons / Notas; ticket = venda ÷ Dctos. "-" indica meta ou base não disponível.',
@@ -164,8 +197,8 @@ def pagina_unidades(p: Periodo, data_ref: date) -> dict:
 
     return {
         "tipo": "unidades",
-        "classe_tabela": "",
-        "coluna_inicial": "Unidade",
+        "classe_tabela": "dep un",
+        "coluna_inicial": "Bandeira / unidade",
         "titulo": cfg["titulo"],
         "subtitulo": f"{cfg['sub']} | Venda das unidades conforme a origem; linhas de pré-venda fora desta tabela",
         "acento": cfg["acento"],

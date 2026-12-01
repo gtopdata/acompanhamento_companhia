@@ -39,3 +39,34 @@ UNIDADES = {
 
 # Nao sao lojas: 001-006 (centros de distribuicao) e 008. Nunca sao avaliadas como "loja nova".
 NAO_LOJAS = {"001", "002", "003", "004", "005", "006", "008"}
+
+
+# ------------------------------------------------------------------ bandeiras
+ORDEM_BANDEIRAS = ["REDE TOP", "PRECEIRO", "GTOP DISTRIBUIÇÃO"]
+
+
+def _nome_bandeira(valor) -> str:
+    v = str(valor).strip().upper()
+    if v.startswith("GTOP"):
+        return "GTOP DISTRIBUIÇÃO"
+    return v
+
+
+def bandeiras_por_unidade(arquivo) -> dict[str, str]:
+    """codigo da unidade -> bandeira (coluna 'Bandeira' da dim_unidade).
+
+    A dimensao repete a unidade em varias linhas (historico); vale a bandeira mais frequente.
+    Sem a dimensao, retorna vazio e o relatorio sai sem subtotais por bandeira.
+    """
+    import pandas as pd
+
+    try:
+        dim = pd.read_parquet(arquivo)
+    except (OSError, ValueError):
+        return {}
+    col_cod = next((c for c in dim.columns if c.startswith("C") and c.endswith("d. Unidade") and "Empresa" not in c), None)
+    if col_cod is None or "Bandeira" not in dim.columns:
+        return {}
+    dim = dim[dim[col_cod].isin(UNIDADES) & dim["Bandeira"].notna()]
+    dim = dim.assign(_b=dim["Bandeira"].map(_nome_bandeira))
+    return {cod: g["_b"].mode().iloc[0] for cod, g in dim.groupby(col_cod)}
