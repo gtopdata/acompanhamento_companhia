@@ -129,11 +129,11 @@ def pagina_unidades(p: Periodo, data_ref: date) -> dict:
     }[p.nome]
 
     if p.nome == "dia":
-        colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Margem", "Cupons", "Ticket R$", "Perda R$", "Perda %"]
+        colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Margem", "Dctos", "Ticket R$", "Perda R$", "Perda %"]
     elif p.nome == "mes":
-        colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Margem", "Desvio marg.", "vs. 2025", "Perda R$", "Perda %"]
+        colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Margem", "Desvio marg.", "vs. 2025", "Dctos", "Ticket R$", "Perda R$", "Perda %"]
     else:
-        colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Margem", "vs. 2025", "Ticket R$", "Perda R$", "Perda %"]
+        colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Margem", "vs. 2025", "Dctos", "Ticket R$", "Perda R$", "Perda %"]
 
     linhas = []
     for cod, nome, i in p.unidades:
@@ -150,16 +150,16 @@ def pagina_unidades(p: Periodo, data_ref: date) -> dict:
         if p.nome == "dia":
             extra = [cupons, tk]
         elif p.nome == "mes":
-            extra = [_c(f.pontos_percentuais(i.desvio_margem), _sinal_tom(i.desvio_margem)), vs]
+            extra = [_c(f.pontos_percentuais(i.desvio_margem), _sinal_tom(i.desvio_margem)), vs, cupons, tk]
         else:
-            extra = [vs, tk]
+            extra = [vs, cupons, tk]
         linhas.append({"unidade": f"{cod} - {nome}", "celulas": base + extra + _perdas(i)})
 
     nota1 = "Ordem fixa por código da unidade para facilitar a comparação entre dia, mês e ano. Saldo = venda - meta do período."
     nota2 = {
-        "dia": "Meta zero: atingimento e saldo não calculados. Cupons e ticket preservados conforme o escopo de origem.",
-        "mes": 'Desvio de margem = margem realizada - meta de margem, em pontos percentuais. "-" indica meta ou base não disponível.',
-        "ano": "Atingimento anual calculado sobre a meta acumulada até a data de referência.",
+        "dia": "Meta zero: atingimento e saldo não calculados. Dctos = Cupons / Notas; ticket = venda ÷ Dctos.",
+        "mes": 'Desvio de margem = margem realizada - meta de margem, em pontos percentuais. Dctos = Cupons / Notas; ticket = venda ÷ Dctos. "-" indica meta ou base não disponível.',
+        "ano": "Atingimento anual calculado sobre a meta acumulada até a data de referência. Dctos = Cupons / Notas; ticket = venda ÷ Dctos.",
     }[p.nome]
 
     return {
@@ -195,7 +195,7 @@ def pagina_departamentos(p: Periodo, data_ref: date) -> dict:
                     colunas=["Meta do dia R$", "Venda do dia R$", "Atingimento", "Saldo R$", "Margem do dia", "Perda R$", "Perda %"],
                     nota2="Comparação diária com 2025 e meta de margem diária não são exibidas neste recorte."),
         "mes": dict(titulo="Acumulado do mês | Departamentos", acento="verde-agua", sub=f"01/{data_ref:%m} a {d}",
-                    colunas=["Meta acum. R$", "Venda acum. R$", "Ating.", "Saldo R$", "Margem", "Desvio marg.", "vs. 2025", "Perda R$", "Perda %"],
+                    colunas=["Meta acum. R$", "Venda acum. R$", "Ating.", "Saldo R$", "Margem", "Desvio marg.", "vs. 2025", "Dctos", "Ticket R$", "Perda R$", "Perda %"],
                     nota2="Desvio de margem em pontos percentuais. Comparativos com 2025 calculados sobre o mesmo período do ano anterior."),
         "ano": dict(titulo="Acumulado do ano | Departamentos", acento="roxo", sub=f"01/01 a {d}",
                     colunas=["Meta acum. R$", "Venda acum. R$", "Ating.", "Saldo R$", "Margem", "vs. 2025", "Perda R$", "Perda %"],

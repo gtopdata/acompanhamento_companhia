@@ -48,9 +48,12 @@ Regra das flags nas bases fato:
 
 | FlagMes | FlagDia | Período |
 |---|---|---|
-| 0 | 0 | Acumulado do ano |
-| 1 | 0 | Acumulado do mês atual |
-| 1 | 1 | Dia anterior |
+| 0 | 0 | Ano até o fim do mês anterior |
+| 1 | 0 | Mês atual até antes do dia de referência |
+| 1 | 1 | Dia de referência (último dia) |
+
+- As linhas se somam: **Ano** = 0/0 + 1/0 + 1/1. **Mês** = 1/0 + 1/1. **Dia** = 1/1.
+- `FlagDiaRealizado = 1` marca a meta proporcional até a data; `0` é meta futura e fica de fora do relatório.
 
 **Mesmas lojas:** uma unidade é *loja nova* se, no ano anterior, a coluna `Primeiro Mês Venda` for diferente de 1
 (ex.: 007 abriu no mês 4 de 2025). Lojas novas ficam fora de "mesmas lojas". As unidades 001–006 (CDs) e 008 nunca
@@ -82,5 +85,5 @@ Instalação das dependências: `.venv\Scripts\python.exe -m pip install -r requ
 
 ## Pendências
 
-- **Meta total do mês e do ano:** a base só traz meta acumulada até a data.
+- **Meta total do mês e do ano:** a base traz meta futura (`FlagDiaRealizado = 0`) só no ano; o relatório usa a meta proporcional até a data.
 - **Produção:** Dockerfile, leitura automática da pasta do coordenador e fluxo no n8n (agendamento e envio do e-mail com o PDF).

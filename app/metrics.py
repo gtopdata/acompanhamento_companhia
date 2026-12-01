@@ -24,15 +24,22 @@ PERIODOS = {
 
 
 def _mascara_periodo(df: pd.DataFrame, nome: str) -> pd.Series:
-    """As linhas das bases fato sao particoes (nao acumulam entre si):
-    0/0 = ano ate o fim do mes anterior; 1/0 = mes ate antes do dia; 1/1 = dia.
-    Logo: ano = todas as linhas; mes = FlagMes 1; dia = FlagDia 1.
+    """As linhas das bases fato sao particoes que se somam:
+    0/0 = ano ate o fim do mes anterior; 1/0 = mes atual ate antes do dia; 1/1 = dia de referencia.
+    Logo: ano = todas as linhas; mes = 1/0 + 1/1; dia = 1/1.
+    FlagDiaRealizado = 0 e meta futura (ainda nao aconteceu): fica fora da meta proporcional.
     """
     if nome == "dia":
-        return df["FlagDia"] == 1
-    if nome == "mes":
-        return df["FlagMes"] == 1
-    return df["FlagMes"].isin([0, 1])
+        m = df["FlagDia"] == 1
+    elif nome == "mes":
+        m = df["FlagMes"] == 1
+    else:
+        m = df["FlagMes"].isin([0, 1])
+    if "FlagDiaRealizado" in df.columns:
+        # != 0 (e nao == 1): a base traz linhas com FlagDiaRealizado vazio que carregam so
+        # Qtde. Dcto (valores e metas zerados); elas precisam entrar para os cupons.
+        m &= df["FlagDiaRealizado"] != 0
+    return m
 
 
 def _div(a, b):

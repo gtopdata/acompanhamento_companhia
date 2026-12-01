@@ -119,7 +119,7 @@ def _sequencia_abaixo_meta(cod: str, ating_hoje, snapshots: list[dict]) -> int |
 # --------------------------------------------------------------------- sinais
 def _drill_departamentos(df_dpto: pd.DataFrame, cod: str, ano: int, saldo_unidade: float) -> list[dict]:
     base = df_dpto[
-        (df_dpto["Ano"] == ano) & (df_dpto["FlagMes"] == 1)
+        (df_dpto["Ano"] == ano) & (df_dpto["FlagMes"] == 1) & (df_dpto["FlagDiaRealizado"] != 0)
         & (df_dpto[COL_UNIDADE] == cod)
     ]
     g = base.groupby(COL_DEPTO)[["Venda", "Meta Venda"]].sum()
