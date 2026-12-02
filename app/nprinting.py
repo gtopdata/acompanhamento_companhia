@@ -290,6 +290,14 @@ def tabela_diaria(v: Visao, acumulado: bool) -> str:
 
     linhas, a25, aobj, areal = [], 0.0, 0.0, 0.0
     for d in range(1, dias + 1):
+        if acumulado and d > ref.day:  # acumulado: so ate o dia de referencia; o restante fica em branco
+            s25 = SEMANA[date(ano - 1, mes, min(d, calendar.monthrange(ano - 1, mes)[1])).weekday()]
+            s26 = SEMANA[date(ano, mes, d).weekday()]
+            linhas.append(
+                f'<tr><td class="c">{d}</td><td class="c">{s25}</td><td></td><td class="c">{s26}</td>'
+                f'<td></td><td></td><td></td><td></td><td></td></tr>'
+            )
+            continue
         x25, xo, xr = v25.get(d, 0.0), obj.get(d, 0.0), real.get(d, 0.0) if d <= ref.day else 0.0
         if acumulado:
             a25, aobj, areal = a25 + x25, aobj + xo, areal + xr

@@ -65,6 +65,7 @@ def _cartao_resumo(titulo, datas, classe, p: Periodo, com_cupons: bool = True):
         "perda_pct": f.percentual(t.perda_pct),
         "mostra_perda_pct": p.nome != "dia",
         "mostra_dctos": com_cupons,
+        "modo_comprador": not com_cupons,  # margem em destaque e perdas numa linha so
     }
 
 
