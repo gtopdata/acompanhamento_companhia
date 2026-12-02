@@ -192,6 +192,21 @@ def montar_email(
             f"A leitura automática não ficou disponível hoje; seguem as tabelas e o relatório em anexo.</div>"
         )
 
+    corpo = f"""{texto_resumo}
+{_resultados(rel, data_ref)}
+{texto_itens}
+{_tabela_unidades(rel)}
+{_tabela_departamentos(rel)}
+{_tabela_distorcoes(rel)}"""
+    rodape = (
+        "O relatório completo (unidades e departamentos) segue em anexo em PDF. A leitura acima foi gerada "
+        "por IA a partir dos dados do relatório; as possíveis leituras são hipóteses a validar com as áreas responsáveis."
+    )
+    return _moldura(d, "", corpo, rodape, logo_uri)
+
+
+def _moldura(d: str, subtitulo: str, corpo: str, rodape: str, logo_uri: str | None) -> str:
+    sub = f'<div style="font-size:12.5px;color:#c3cfeb;margin-top:6px">{subtitulo}</div>' if subtitulo else ""
     logo = (
         f'<td width="64" align="right"><img src="{logo_uri}" width="56" height="56" alt="GTOP" '
         f'style="display:block;border-radius:10px"></td>' if logo_uri else ""
@@ -204,15 +219,34 @@ def montar_email(
 <tr><td style="background:{NAVY};border-radius:12px 12px 0 0;padding:20px 24px">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td>
 <div style="font-size:11px;font-weight:700;color:#c3cfeb;letter-spacing:.4px">GRUPO GTOP / GESTÃO DE RESULTADOS</div>
-<div style="font-size:22px;font-weight:700;color:#fff;margin-top:4px">Resumo do dia · {d}</div></td>{logo}</tr></table></td></tr>
+<div style="font-size:22px;font-weight:700;color:#fff;margin-top:4px">Resumo do dia · {d}</div>{sub}</td>{logo}</tr></table></td></tr>
 <tr><td style="padding:6px 24px 24px;background:{SOFT}">
-{texto_resumo}
-{_resultados(rel, data_ref)}
-{texto_itens}
-{_tabela_unidades(rel)}
-{_tabela_departamentos(rel)}
-{_tabela_distorcoes(rel)}
+{corpo}
 <div style="margin-top:22px;padding-top:12px;border-top:1px solid {LINE};font-size:11px;color:{MUTED};line-height:1.5">
-O relatório completo (unidades e departamentos) segue em anexo em PDF. A leitura acima foi gerada
-por IA a partir dos dados do relatório; as possíveis leituras são hipóteses a validar com as áreas responsáveis.</div>
+{rodape}</div>
 </td></tr></table></td></tr></table></body></html>"""
+
+
+def montar_email_comprador(rel: dict[str, Periodo], data_ref: date, comprador, logo_uri: str | None = None) -> str:
+    """E-mail do comprador: so tabelas (sem IA), com a visao do(s) departamento(s) dele."""
+    d = data_ref.strftime("%d/%m/%Y")
+    com_meta = [x for x in rel["mes"].unidades if x[2].tem_meta]
+    abaixo = [x for x in com_meta if x[2].saldo < 0]
+    mes = rel["mes"].total
+    resumo = (
+        f'<div style="font-size:14px;color:#33415c;line-height:1.55;margin-top:16px">'
+        f"Bom dia, {escape(comprador.nome)}. Segue o acompanhamento de <b>{escape(comprador.nomes_departamentos)}</b>: "
+        f"no mês, {f.percentual(mes.atingimento)} da meta acumulada, com {len(abaixo)} de {len(com_meta)} "
+        f"unidades abaixo da meta.</div>"
+    )
+    melhores = sorted(com_meta, key=lambda x: -x[2].saldo)[:3]
+    linhas = [
+        f"<tr>{_cell(escape(f'{c} - {n}'), '', 'left')}{_ating(i.atingimento)}"
+        f"{_sinal(i.saldo, f.moeda_compacta(i.saldo, True))}"
+        f"{_sinal(i.vs_ano_anterior, f.percentual(i.vs_ano_anterior, True))}</tr>"
+        for c, n, i in melhores if i.saldo > 0
+    ]
+    destaque = _tabela("Unidades com melhor resultado no mês", ["Unidade", "% da meta (mês)", "Saldo vs. meta (mês)", "vs. 2025 (mês)"], linhas) if linhas else ""
+    corpo = f"{resumo}{_resultados(rel, data_ref)}{_tabela_unidades(rel)}{destaque}"
+    rodape = "O relatório completo (dia, mês e ano por unidade) segue em anexo em PDF."
+    return _moldura(d, f"Comprador: {escape(comprador.nome)} · {escape(comprador.nomes_departamentos)}", corpo, rodape, logo_uri)

@@ -34,7 +34,7 @@ def _ating_tom(valor):
 
 
 # ---------------------------------------------------------------- pagina 1
-def _cartao_resumo(titulo, datas, classe, p: Periodo):
+def _cartao_resumo(titulo, datas, classe, p: Periodo, com_cupons: bool = True):
     t: Indicadores = p.total
     return {
         "titulo": titulo,
@@ -64,21 +64,23 @@ def _cartao_resumo(titulo, datas, classe, p: Periodo):
         "perda": f"R$ {f.inteiro(t.perda)}",
         "perda_pct": f.percentual(t.perda_pct),
         "mostra_perda_pct": p.nome != "dia",
+        "mostra_dctos": com_cupons,
     }
 
 
-def pagina_resumo(rel, data_ref: date, com_departamentos: bool) -> dict:
+def pagina_resumo(rel, data_ref: date, com_departamentos: bool, com_cupons: bool = True,
+                  subtitulo: str | None = None) -> dict:
     dia, mes, ano = rel["dia"], rel["mes"], rel["ano"]
     d = data_ref.strftime("%d/%m/%Y")
     cartoes = [
-        _cartao_resumo("DIA ANTERIOR", d, "azul", dia),
-        _cartao_resumo("ACUMULADO DO MÊS", f"01/{data_ref:%m} a {d}", "verde-agua", mes),
-        _cartao_resumo("ACUMULADO DO ANO", f"01/01 a {d}", "roxo", ano),
+        _cartao_resumo("DIA ANTERIOR", d, "azul", dia, com_cupons),
+        _cartao_resumo("ACUMULADO DO MÊS", f"01/{data_ref:%m} a {d}", "verde-agua", mes, com_cupons),
+        _cartao_resumo("ACUMULADO DO ANO", f"01/01 a {d}", "roxo", ano, com_cupons),
     ]
     return {
         "tipo": "resumo",
         "titulo": "Gestão do dia, mês e ano",
-        "subtitulo": "Três horizontes de gestão | Metas e resultados sempre comparados dentro do mesmo período",
+        "subtitulo": subtitulo or "Três horizontes de gestão | Metas e resultados sempre comparados dentro do mesmo período",
         "acento": "azul",
         "cartoes": cartoes,
         "nota_rodape": "Mesmas lojas: exclui lojas novas ("
@@ -118,7 +120,7 @@ def _cartoes_unidades(p: Periodo):
     return cartoes
 
 
-def pagina_unidades(p: Periodo, data_ref: date) -> dict:
+def pagina_unidades(p: Periodo, data_ref: date, com_cupons: bool = True, subtitulo: str | None = None) -> dict:
     d = data_ref.strftime("%d/%m/%Y")
     cfg = {
         "dia": dict(titulo="Dia anterior | Unidades", acento="azul", sub=d,
@@ -195,12 +197,19 @@ def pagina_unidades(p: Periodo, data_ref: date) -> dict:
         "ano": "Atingimento anual calculado sobre a meta acumulada até a data de referência. Dctos = Cupons / Notas; ticket = venda ÷ Dctos.",
     }[p.nome]
 
+    if not com_cupons:  # relatorio do comprador: sem Dctos e Ticket
+        fora = {k for k, h in enumerate(colunas) if h in ("Dctos", "Ticket R$")}
+        colunas = [h for k, h in enumerate(colunas) if k not in fora]
+        for ln in linhas:
+            ln["celulas"] = [c for k, c in enumerate(ln["celulas"]) if k not in fora]
+        nota2 = nota2.replace(" Dctos = Cupons / Notas; ticket = venda ÷ Dctos.", "")
+
     return {
         "tipo": "unidades",
         "classe_tabela": "dep un",
         "coluna_inicial": "Bandeira / unidade",
         "titulo": cfg["titulo"],
-        "subtitulo": f"{cfg['sub']} | Venda das unidades conforme a origem; linhas de pré-venda fora desta tabela",
+        "subtitulo": subtitulo or f"{cfg['sub']} | Venda das unidades conforme a origem; linhas de pré-venda fora desta tabela",
         "acento": cfg["acento"],
         "cartoes": _cartoes_unidades(p),
         "colunas": colunas,
@@ -294,13 +303,15 @@ def _logo_uri():
     return "data:image/png;base64," + base64.b64encode(arq.read_bytes()).decode()
 
 
-def renderizar_html(rel, data_ref: date) -> str:
+def renderizar_html(rel, data_ref: date, paginas: list[dict] | None = None,
+                    tag: str = "RELATÓRIO DIÁRIO") -> str:
     env = Environment(
         loader=FileSystemLoader(TEMPLATES_DIR),
         autoescape=select_autoescape(["html"]),
     )
     return env.get_template("report.html").render(
-        paginas=montar_paginas(rel, data_ref),
+        paginas=paginas if paginas is not None else montar_paginas(rel, data_ref),
+        tag=tag,
         data_cabecalho=f"{data_ref.day:02d} {MESES[data_ref.month - 1]} {data_ref.year}",
         data_ref=data_ref.strftime("%d/%m/%Y"),
         logo_uri=_logo_uri(),

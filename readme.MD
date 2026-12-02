@@ -18,6 +18,11 @@ No terminal, dentro da pasta do projeto:
 | `gerar_relatorio.py --data 26/11/2026` | Usa a data informada (DD/MM/AAAA) |
 | `gerar_relatorio.py --sem-ia` | Gera tudo **sem chamar a API** (não gasta nada; bom para testar layout) |
 | `gerar_relatorio.py --ver-sinais` | Só mostra no terminal os números enviados à IA; não gera arquivos nem chama a API |
+| `gerar_relatorio.py --modelo comprador` | Gera um PDF (4 páginas) + corpo de e-mail para **cada comprador** do cadastro (sem IA) |
+| `gerar_relatorio.py --modelo comprador --comprador bebidas` | Só o comprador cujo nome contém "bebidas" |
+| `gerar_relatorio.py --modelo todos` | Diretoria + todos os compradores |
+| `gerar_relatorio.py --modelo unidade` | Acompanhamento comercial por unidade (replica do NPrinting): consolidado de 32 páginas + 1 PDF por loja |
+| `--cadastro caminho.json` | Usa outro arquivo de compradores (padrão `data/input/compradores.json`) |
 
 > Com a IA ativa, cada execução gasta alguns centavos. Para mexer só no layout, use `--sem-ia`.
 
@@ -34,6 +39,37 @@ No terminal, dentro da pasta do projeto:
 | `briefing_historico.json` | Temas já enviados nos últimos dias; evita que a IA repita o mesmo assunto |
 
 Para começar limpo (ex.: ao entrar em produção, depois de testes), apague a pasta `historico/` e o arquivo `briefing_historico.json`.
+
+## Relatório do comprador
+
+Mesmo layout da diretoria, filtrado pelos departamentos do comprador, em 4 páginas: resumo (sem Dctos e ticket médio)
+e dia / mês / ano por unidade (com subtotais por bandeira). Não usa IA: o e-mail traz resumo, resultado do período
+e tabelas com formatação condicional (piores e melhores unidades).
+
+Cadastro em `data/input/compradores.json` (modelo em `compradores.exemplo.json`):
+
+```json
+{"compradores": [{"nome": "Comprador Bebidas", "email": "a@b.com.br", "departamentos": ["101"]}]}
+```
+
+`email` aceita uma lista; um comprador pode ter vários departamentos. Saída em `data/output/compradores/<nome>/`.
+
+## Acompanhamento comercial por unidade (replica do NPrinting)
+
+Uma página por unidade (31) mais uma de total, no layout do relatório NPrinting: VENDA DIA / VENDA ACUMULADA
+(dia a dia do mês), acompanhamento de venda, margem e quebras por departamento (dia e acumulado do mês),
+meta do mês, cupons/ticket e indicadores. Saída em `data/output/unidades/`: `acompanhamento_comercial_AAAAMMDD.pdf`
+(consolidado, para o presidente — variável `EMAIL_PRESIDENTE`) e `<unidade>_AAAAMMDD.pdf` (um por loja).
+Gerentes: `data/input/gerentes.json` no formato `{"007": ["gerente@empresa.com"]}`; sem o arquivo o e-mail fica vazio no manifesto.
+
+Fontes: bases por departamento e por loja, `fato_gestao_diaria_dia.parquet` (venda dia a dia; precisa ter todos os dias do mês
+atual e do mesmo mês do ano anterior) e `dim_unidade` (m² e PDVs). **Fora por falta de dados:** blocos de Padaria e Açougue,
+Estoque, Quebra ID e indicador por funcionário; "Δ Qtde." e "% Part Oferta" aparecem com "-".
+
+### Manifesto de envios
+
+Toda execução grava `data/output/manifesto.json` com um item por e-mail (`para`, `assunto`, `corpo_html`, `anexos`).
+O n8n só precisa ler essa lista e enviar. Destinatários da diretoria: variável `EMAILS_DIRETORIA` (separados por vírgula).
 
 ## Arquivos de entrada (`data/input/`)
 
@@ -82,6 +118,7 @@ Instalação das dependências: `.venv\Scripts\python.exe -m pip install -r requ
 | Números que a IA recebe | `app/sinais.py` |
 | Instruções e tom da IA | `app/briefing.py` |
 | Layout do e-mail | `app/email_html.py` |
+| Relatório do comprador (páginas e filtro) | `app/relatorio_comprador.py`, `app/compradores.py` |
 
 ## Pendências
 

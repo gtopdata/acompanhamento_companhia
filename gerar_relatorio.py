@@ -1,32 +1,39 @@
-"""Gera o relatorio diario: PDF + corpo do e-mail (com briefing da IA).
+"""Gera os relatorios diarios: PDF + corpo do e-mail (diretoria com briefing da IA; compradores sem IA).
 
 Uso:
-    python gerar_relatorio.py                    # data de referencia = ontem
+    python gerar_relatorio.py                    # diretoria, data de referencia = ontem
     python gerar_relatorio.py --data 26/11/2026
-    python gerar_relatorio.py --sem-ia           # PDF + e-mail sem briefing
+    python gerar_relatorio.py --sem-ia           # diretoria sem briefing
     python gerar_relatorio.py --ver-sinais       # mostra os sinais enviados a IA e nao chama a API
+    python gerar_relatorio.py --modelo comprador # um PDF + e-mail por comprador (data/input/compradores.json)
+    python gerar_relatorio.py --modelo unidade   # acompanhamento comercial por unidade (NPrinting): 1 PDF por loja + consolidado
+    python gerar_relatorio.py --modelo todos     # diretoria + compradores + unidades
+Todo envio gerado e listado em data/output/manifesto.json (usado pelo n8n).
 """
 import argparse
 import json
+import os
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
-from app import briefing, config, email_html, extract, metrics, render, sinais
+from app import (briefing, compradores, config, email_html, extract, metrics, nprinting, relatorio_comprador,
+                 render, sinais, unidades)
 
 
-def main():
-    ap = argparse.ArgumentParser(description="Relatório diário de gestão")
+def _argumentos():
+    ap = argparse.ArgumentParser(description="Relatórios diários de gestão")
     ap.add_argument("--data", help="Data de referência (dia anterior), DD/MM/AAAA. Padrão: ontem.")
-    ap.add_argument("--sem-ia", action="store_true", help="Não gera o briefing de IA")
-    ap.add_argument("--ver-sinais", action="store_true", help="Imprime os sinais e encerra, sem chamar a API")
-    args = ap.parse_args()
+    ap.add_argument("--modelo", choices=["diretoria", "comprador", "unidade", "todos"], default="diretoria",
+                    help="Qual relatório gerar. Padrão: diretoria.")
+    ap.add_argument("--comprador", help="Só este comprador (nome ou parte do nome). Padrão: todos do cadastro.")
+    ap.add_argument("--cadastro", help="Arquivo de compradores (padrão: data/input/compradores.json).")
+    ap.add_argument("--sem-ia", action="store_true", help="Não gera o briefing de IA (diretoria)")
+    ap.add_argument("--ver-sinais", action="store_true",
+                    help="Imprime os sinais da diretoria e encerra, sem chamar a API")
+    return ap.parse_args()
 
-    data_ref = (
-        datetime.strptime(args.data, "%d/%m/%Y").date() if args.data else date.today() - timedelta(days=1)
-    )
 
-    df = extract.load_data(config.INPUT_DIR / "fato_gestao_diaria_loja.parquet")
-    arq_dpto = config.INPUT_DIR / "fato_gestao_diaria_loja_dpto.parquet"
-    df_dpto = extract.load_data(arq_dpto) if arq_dpto.exists() else None
+def gerar_diretoria(df, df_dpto, data_ref, args) -> dict | None:
     rel = metrics.calcular_relatorio(df, data_ref, df_dpto)
 
     pasta_hist = config.OUTPUT_DIR / "historico"
@@ -37,7 +44,7 @@ def main():
 
     if args.ver_sinais:
         print(json.dumps(s, ensure_ascii=False, indent=1))
-        return
+        return None
 
     html = render.renderizar_html(rel, data_ref)
     (config.OUTPUT_DIR / "relatorio.html").write_text(html, encoding="utf-8")
@@ -60,6 +67,124 @@ def main():
     print(f"Imagem para WhatsApp: {img}")
     sinais.salvar_snapshot(pasta_hist, data_ref, rel)
     print(f"E-mail gerado: {config.OUTPUT_DIR / 'email.html'}")
+    destinatarios = [e.strip() for e in os.environ.get("EMAILS_DIRETORIA", "").split(",") if e.strip()]
+    return {
+        "modelo": "diretoria",
+        "para": destinatarios,
+        "assunto": f"Gestão de resultados - {data_ref:%d/%m/%Y}",
+        "corpo_html": str(config.OUTPUT_DIR / "email.html"),
+        "anexos": [str(pdf)],
+        "imagem_whatsapp": str(img),
+    }
+
+
+def gerar_compradores(df, df_dpto, data_ref, args) -> list[dict]:
+    """Um PDF + corpo de e-mail por comprador (sem IA). Retorna os itens do manifesto."""
+    if df_dpto is None:
+        raise SystemExit("A base fato_gestao_diaria_loja_dpto.parquet é necessária para o relatório do comprador.")
+    arq = Path(args.cadastro) if args.cadastro else config.INPUT_DIR / "compradores.json"
+    lista = compradores.carregar_compradores(arq)
+    if args.comprador:
+        filtro = args.comprador.lower()
+        lista = [c for c in lista if filtro in c.nome.lower() or filtro == c.slug]
+    if not lista:
+        raise SystemExit("Nenhum comprador encontrado no cadastro.")
+    itens = []
+    for c in lista:
+        pasta = config.OUTPUT_DIR / "compradores" / c.slug
+        rel = relatorio_comprador.calcular(df, df_dpto, data_ref, c)
+        html = relatorio_comprador.gerar_html(rel, data_ref, c)
+        pdf = render.gerar_pdf(html, pasta / f"gestao_{c.slug}_{data_ref:%Y%m%d}.pdf")
+        corpo = pasta / "email.html"
+        corpo.write_text(relatorio_comprador.gerar_email(rel, data_ref, c), encoding="utf-8")
+        print(f"[{c.nome}] PDF: {pdf}")
+        itens.append({
+            "modelo": "comprador",
+            "comprador": c.nome,
+            "para": c.emails,
+            "assunto": f"Acompanhamento de {c.nomes_departamentos} - {data_ref:%d/%m/%Y}",
+            "corpo_html": str(corpo),
+            "anexos": [str(pdf)],
+        })
+    return itens
+
+
+def gerar_unidades(df, df_dpto, data_ref) -> list[dict]:
+    """Relatorio por unidade (replica do NPrinting): consolidado (32 paginas) + um PDF por loja."""
+    import pandas as pd
+    import pymupdf
+
+    if df_dpto is None:
+        raise SystemExit("A base fato_gestao_diaria_loja_dpto.parquet é necessária para o relatório por unidade.")
+    arq_dim = config.INPUT_DIR / "dim_unidade.parquet"
+    fontes = nprinting.Fontes(
+        df, df_dpto, nprinting.carregar_dia(config.INPUT_DIR / "fato_gestao_diaria_dia.parquet"),
+        pd.read_parquet(arq_dim) if arq_dim.exists() else None,
+    )
+    alvos = [(cod, nome) for cod, nome in unidades.UNIDADES.items()] + [(None, "Total")]
+    paginas = [nprinting.pagina(nprinting.Visao(fontes, cod, data_ref), nome) for cod, nome in alvos]
+    pasta = config.OUTPUT_DIR / "unidades"
+    pasta.mkdir(parents=True, exist_ok=True)
+    consolidado = render.gerar_pdf(
+        nprinting.documento(paginas), pasta / f"acompanhamento_comercial_{data_ref:%Y%m%d}.pdf"
+    )
+    print(f"Consolidado ({len(paginas)} páginas): {consolidado}")
+
+    gerentes = {}
+    arq_ger = config.INPUT_DIR / "gerentes.json"
+    if arq_ger.exists():  # {"007": ["gerente@empresa.com"], ...}
+        gerentes = json.loads(arq_ger.read_text(encoding="utf-8-sig"))
+    origem = pymupdf.open(str(consolidado))
+    itens = [{
+        "modelo": "unidade_consolidado",
+        "para": [e.strip() for e in os.environ.get("EMAIL_PRESIDENTE", "").split(",") if e.strip()],
+        "assunto": f"Acompanhamento comercial por unidade (consolidado) - {data_ref:%d/%m/%Y}",
+        "corpo_html": None, "anexos": [str(consolidado)],
+    }]
+    for k, (cod, nome) in enumerate(alvos[:-1]):
+        destino = pasta / f"{cod}_{data_ref:%Y%m%d}.pdf"
+        um = pymupdf.open()
+        um.insert_pdf(origem, from_page=k, to_page=k)
+        um.save(str(destino))
+        um.close()
+        email = gerentes.get(cod, [])
+        itens.append({
+            "modelo": "unidade", "unidade": f"{cod} - {nome}",
+            "para": [email] if isinstance(email, str) else list(email),
+            "assunto": f"Acompanhamento comercial - {cod} {nome} - {data_ref:%d/%m/%Y}",
+            "corpo_html": None, "anexos": [str(destino)],
+        })
+    origem.close()
+    print(f"{len(alvos) - 1} PDFs por unidade em {pasta}")
+    return itens
+
+
+def main():
+    args = _argumentos()
+    data_ref = (
+        datetime.strptime(args.data, "%d/%m/%Y").date() if args.data else date.today() - timedelta(days=1)
+    )
+
+    df = extract.load_data(config.INPUT_DIR / "fato_gestao_diaria_loja.parquet")
+    arq_dpto = config.INPUT_DIR / "fato_gestao_diaria_loja_dpto.parquet"
+    df_dpto = extract.load_data(arq_dpto) if arq_dpto.exists() else None
+
+    manifesto = []
+    if args.modelo in ("diretoria", "todos"):
+        item = gerar_diretoria(df, df_dpto, data_ref, args)
+        if item:
+            manifesto.append(item)
+    if args.modelo in ("comprador", "todos") and not args.ver_sinais:
+        manifesto += gerar_compradores(df, df_dpto, data_ref, args)
+    if args.modelo in ("unidade", "todos") and not args.ver_sinais:
+        manifesto += gerar_unidades(df, df_dpto, data_ref)
+    if manifesto:
+        arq = config.OUTPUT_DIR / "manifesto.json"
+        arq.write_text(
+            json.dumps({"data_referencia": f"{data_ref:%Y-%m-%d}", "envios": manifesto}, ensure_ascii=False, indent=1),
+            encoding="utf-8",
+        )
+        print(f"Manifesto de envios: {arq}")
 
 
 if __name__ == "__main__":

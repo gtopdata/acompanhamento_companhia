@@ -139,7 +139,7 @@ def identificar_lojas_novas(df: pd.DataFrame, ano: int) -> frozenset:
     )
 
 
-def calcular_periodo(df: pd.DataFrame, nome: str, ano: int) -> Periodo:
+def calcular_periodo(df: pd.DataFrame, nome: str, ano: int, lojas_novas=None) -> Periodo:
     # O total considera todas as unidades da base (inclusive as fora da lista exibida).
     base = df[_mascara_periodo(df, nome)]
     atual_todas = base[base["Ano"] == ano]
@@ -156,7 +156,7 @@ def calcular_periodo(df: pd.DataFrame, nome: str, ano: int) -> Periodo:
         )
         unidades.append((codigo, nome_unidade, ind))
 
-    novas = identificar_lojas_novas(df, ano)
+    novas = identificar_lojas_novas(df, ano) if lojas_novas is None else frozenset(lojas_novas)
     mesmas = _somar([i for cod, _, i in unidades if cod not in novas])
     return Periodo(
         nome=nome,
@@ -199,9 +199,11 @@ def calcular_grupos(df_dpto: pd.DataFrame, nome: str, ano: int) -> list:
 
 
 def calcular_relatorio(
-    df: pd.DataFrame, data_ref: date, df_dpto: pd.DataFrame | None = None
+    df: pd.DataFrame, data_ref: date, df_dpto: pd.DataFrame | None = None, lojas_novas=None
 ) -> dict[str, Periodo]:
-    rel = {nome: calcular_periodo(df, nome, data_ref.year) for nome in PERIODOS}
+    """lojas_novas: opcional; use para fixar a lista (ex.: relatorio do comprador, cuja base
+    filtrada nao traz a coluna de primeiro mes de venda)."""
+    rel = {nome: calcular_periodo(df, nome, data_ref.year, lojas_novas) for nome in PERIODOS}
     if df_dpto is not None:
         for nome, periodo in rel.items():
             periodo.grupos = calcular_grupos(df_dpto, nome, data_ref.year)
