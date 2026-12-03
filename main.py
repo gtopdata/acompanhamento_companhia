@@ -42,11 +42,14 @@ pd.set_option("display.max_columns", None)
 
 df1 = extract.load_data(config.INPUT_DIR / "dim_departamento.parquet")
 df2 = extract.load_data(config.INPUT_DIR / "dim_unidade.parquet")
-df3 = extract.load_data(config.INPUT_DIR / "fato_gestao_diaria_loja_dpto.parquet")
-df4 = extract.load_data(config.INPUT_DIR / "fato_gestao_diaria_loja.parquet")
+df3 = extract.load_data(config.INPUT_DIR / "fato_gestao_diaria_dia.parquet")
+df4 = extract.load_data(config.INPUT_DIR / "fato_gestao_diaria_loja_dpto.parquet")
+df5 = extract.load_data(config.INPUT_DIR / "fato_gestao_diaria_loja.parquet")
     
 
-df1.to_excel(config.OUTPUT_DIR / "df1.xlsx")
-df2.to_excel(config.OUTPUT_DIR / "df2.xlsx")
-df3.to_excel(config.OUTPUT_DIR / "df3.xlsx")
-df4.to_excel(config.OUTPUT_DIR / "df4.xlsx")
+df1.to_excel(config.OUTPUT_DIR / "df1_dim_dpto.xlsx")
+df2.to_excel(config.OUTPUT_DIR / "df2_dim_uni.xlsx")
+df3.to_excel(config.OUTPUT_DIR / "df3_fato_venda_diaria.xlsx")
+df4.to_excel(config.OUTPUT_DIR / "df4_fato_venda_diaria_dpto.xlsx")
+df5.to_excel(config.OUTPUT_DIR / "df5_fato_venda_diaria_unid.xlsx")
+

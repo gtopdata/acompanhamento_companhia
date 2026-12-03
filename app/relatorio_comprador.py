@@ -1,4 +1,4 @@
-"""Modelo 'comprador': 4 paginas (resumo + dia/mes/ano por unidade) filtradas por departamento."""
+"""Modelo por departamento (ex-comprador): 4 paginas (resumo + dia/mes/ano por unidade) filtradas por departamento."""
 from datetime import date
 
 import pandas as pd
@@ -7,7 +7,7 @@ from app import email_html, metrics, render
 from app.compradores import Comprador, filtrar_base
 from app.metrics import Periodo
 
-TAG = "RELATÓRIO DO COMPRADOR"
+TAG = "RELATÓRIO POR DEPARTAMENTO"
 
 
 def calcular(df_loja: pd.DataFrame, df_dpto: pd.DataFrame, data_ref: date, comprador: Comprador) -> dict[str, Periodo]:
@@ -18,7 +18,7 @@ def calcular(df_loja: pd.DataFrame, df_dpto: pd.DataFrame, data_ref: date, compr
 
 
 def montar_paginas(rel: dict[str, Periodo], data_ref: date, comprador: Comprador) -> list[dict]:
-    ident = f"Comprador: {comprador.nome} | Departamento(s): {comprador.nomes_departamentos}"
+    ident = f"Departamento: {comprador.nome}"
     d = data_ref.strftime("%d/%m/%Y")
     paginas = [render.pagina_resumo(rel, data_ref, com_departamentos=False, com_cupons=False, subtitulo=ident)]
     periodo = {"dia": d, "mes": f"01/{data_ref:%m} a {d}", "ano": f"01/01 a {d}"}

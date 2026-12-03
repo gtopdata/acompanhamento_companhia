@@ -58,6 +58,7 @@ class Indicadores:
     cupons: float = 0.0
     perda: float = 0.0
     venda_ano_anterior: float | None = None
+    margem_ano_anterior: float | None = None
 
     @property
     def tem_meta(self) -> bool:
@@ -112,6 +113,7 @@ class Periodo:
 
 def _indicadores(linhas: pd.DataFrame, linhas_ant: pd.DataFrame) -> Indicadores:
     venda_ant = linhas_ant["Venda"].sum() if len(linhas_ant) else None
+    margem_ant = linhas_ant["Margem"].sum() if len(linhas_ant) else None
     return Indicadores(
         venda=float(linhas["Venda"].sum()),
         meta=float(linhas["Meta Venda"].sum()),
@@ -120,6 +122,7 @@ def _indicadores(linhas: pd.DataFrame, linhas_ant: pd.DataFrame) -> Indicadores:
         cupons=float(linhas["Qtde. Dcto"].sum()) if "Qtde. Dcto" in linhas else 0.0,
         perda=float(linhas["Perda"].sum()),
         venda_ano_anterior=None if venda_ant is None else float(venda_ant),
+        margem_ano_anterior=None if margem_ant is None else float(margem_ant),
     )
 
 
@@ -169,6 +172,7 @@ def calcular_periodo(df: pd.DataFrame, nome: str, ano: int, lojas_novas=None) ->
 
 def _somar(itens: list[Indicadores]) -> Indicadores:
     anteriores = [i.venda_ano_anterior for i in itens if i.venda_ano_anterior is not None]
+    margens_ant = [i.margem_ano_anterior for i in itens if i.margem_ano_anterior is not None]
     return Indicadores(
         venda=sum(i.venda for i in itens),
         meta=sum(i.meta for i in itens),
@@ -177,6 +181,7 @@ def _somar(itens: list[Indicadores]) -> Indicadores:
         cupons=sum(i.cupons for i in itens),
         perda=sum(i.perda for i in itens),
         venda_ano_anterior=sum(anteriores) if anteriores else None,
+        margem_ano_anterior=sum(margens_ant) if margens_ant else None,
     )
 
 

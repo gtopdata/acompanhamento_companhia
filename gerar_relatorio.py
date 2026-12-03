@@ -5,7 +5,7 @@ Uso:
     python gerar_relatorio.py --data 26/11/2026
     python gerar_relatorio.py --sem-ia           # diretoria sem briefing
     python gerar_relatorio.py --ver-sinais       # mostra os sinais enviados a IA e nao chama a API
-    python gerar_relatorio.py --modelo comprador # um PDF + e-mail por comprador (data/input/compradores.json)
+    python gerar_relatorio.py --modelo departamento # um PDF + e-mail por departamento (data/input/departamentos.json)
     python gerar_relatorio.py --modelo unidade   # acompanhamento comercial por unidade (NPrinting): 1 PDF por loja + consolidado
     python gerar_relatorio.py --modelo todos     # diretoria + compradores + unidades
 Todo envio gerado e listado em data/output/manifesto.json (usado pelo n8n).
@@ -23,10 +23,11 @@ from app import (briefing, compradores, config, email_html, extract, metrics, np
 def _argumentos():
     ap = argparse.ArgumentParser(description="Relatórios diários de gestão")
     ap.add_argument("--data", help="Data de referência (dia anterior), DD/MM/AAAA. Padrão: ontem.")
-    ap.add_argument("--modelo", choices=["diretoria", "comprador", "unidade", "todos"], default="diretoria",
+    ap.add_argument("--modelo", choices=["diretoria", "departamento", "comprador", "unidade", "todos"], default="diretoria",
                     help="Qual relatório gerar. Padrão: diretoria.")
-    ap.add_argument("--comprador", help="Só este comprador (nome ou parte do nome). Padrão: todos do cadastro.")
-    ap.add_argument("--cadastro", help="Arquivo de compradores (padrão: data/input/compradores.json).")
+    ap.add_argument("--departamento", "--comprador", dest="comprador",
+                    help="Só este departamento (nome ou código). Padrão: todos do cadastro.")
+    ap.add_argument("--cadastro", help="Cadastro de envio por departamento (padrão: data/input/departamentos.json).")
     ap.add_argument("--sem-ia", action="store_true", help="Não gera o briefing de IA (diretoria)")
     ap.add_argument("--ver-sinais", action="store_true",
                     help="Imprime os sinais da diretoria e encerra, sem chamar a API")
@@ -82,16 +83,18 @@ def gerar_compradores(df, df_dpto, data_ref, args) -> list[dict]:
     """Um PDF + corpo de e-mail por comprador (sem IA). Retorna os itens do manifesto."""
     if df_dpto is None:
         raise SystemExit("A base fato_gestao_diaria_loja_dpto.parquet é necessária para o relatório do comprador.")
-    arq = Path(args.cadastro) if args.cadastro else config.INPUT_DIR / "compradores.json"
+    arq = Path(args.cadastro) if args.cadastro else config.INPUT_DIR / "departamentos.json"
+    if not arq.exists() and not args.cadastro:
+        arq = config.INPUT_DIR / "compradores.json"  # formato antigo
     lista = compradores.carregar_compradores(arq)
     if args.comprador:
         filtro = args.comprador.lower()
-        lista = [c for c in lista if filtro in c.nome.lower() or filtro == c.slug]
+        lista = [c for c in lista if filtro in c.nome.lower() or filtro == c.slug or filtro == c.depto_id]
     if not lista:
-        raise SystemExit("Nenhum comprador encontrado no cadastro.")
+        raise SystemExit("Nenhum departamento encontrado no cadastro.")
     itens = []
     for c in lista:
-        pasta = config.OUTPUT_DIR / "compradores" / c.slug
+        pasta = config.OUTPUT_DIR / "departamentos" / c.slug
         rel = relatorio_comprador.calcular(df, df_dpto, data_ref, c)
         html = relatorio_comprador.gerar_html(rel, data_ref, c)
         pdf = render.gerar_pdf(html, pasta / f"gestao_{c.slug}_{data_ref:%Y%m%d}.pdf")
@@ -99,10 +102,10 @@ def gerar_compradores(df, df_dpto, data_ref, args) -> list[dict]:
         corpo.write_text(relatorio_comprador.gerar_email(rel, data_ref, c), encoding="utf-8")
         print(f"[{c.nome}] PDF: {pdf}")
         itens.append({
-            "modelo": "comprador",
-            "comprador": c.nome,
+            "modelo": "departamento",
+            "departamento": c.nome,
             "para": c.emails,
-            "assunto": f"Acompanhamento de {c.nomes_departamentos} - {data_ref:%d/%m/%Y}",
+            "assunto": f"Acompanhamento do departamento {c.nome} - {data_ref:%d/%m/%Y}",
             "corpo_html": str(corpo),
             "anexos": [str(pdf)],
         })
@@ -174,7 +177,7 @@ def main():
         item = gerar_diretoria(df, df_dpto, data_ref, args)
         if item:
             manifesto.append(item)
-    if args.modelo in ("comprador", "todos") and not args.ver_sinais:
+    if args.modelo in ("departamento", "comprador", "todos") and not args.ver_sinais:
         manifesto += gerar_compradores(df, df_dpto, data_ref, args)
     if args.modelo in ("unidade", "todos") and not args.ver_sinais:
         manifesto += gerar_unidades(df, df_dpto, data_ref)

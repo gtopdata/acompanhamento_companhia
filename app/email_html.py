@@ -228,14 +228,14 @@ def _moldura(d: str, subtitulo: str, corpo: str, rodape: str, logo_uri: str | No
 
 
 def montar_email_comprador(rel: dict[str, Periodo], data_ref: date, comprador, logo_uri: str | None = None) -> str:
-    """E-mail do comprador: so tabelas (sem IA), com a visao do(s) departamento(s) dele."""
+    """E-mail por departamento: so tabelas (sem IA); nao cita nomes de pessoas."""
     d = data_ref.strftime("%d/%m/%Y")
     com_meta = [x for x in rel["mes"].unidades if x[2].tem_meta]
     abaixo = [x for x in com_meta if x[2].saldo < 0]
     mes = rel["mes"].total
     resumo = (
         f'<div style="font-size:14px;color:#33415c;line-height:1.55;margin-top:16px">'
-        f"Bom dia, {escape(comprador.nome)}. Segue o acompanhamento de <b>{escape(comprador.nomes_departamentos)}</b>: "
+        f"Bom dia. Segue o acompanhamento do departamento <b>{escape(comprador.nome)}</b>: "
         f"no mês, {f.percentual(mes.atingimento)} da meta acumulada, com {len(abaixo)} de {len(com_meta)} "
         f"unidades abaixo da meta.</div>"
     )
@@ -249,4 +249,4 @@ def montar_email_comprador(rel: dict[str, Periodo], data_ref: date, comprador, l
     destaque = _tabela("Unidades com melhor resultado no mês", ["Unidade", "% da meta (mês)", "Saldo vs. meta (mês)", "vs. 2025 (mês)"], linhas) if linhas else ""
     corpo = f"{resumo}{_resultados(rel, data_ref)}{_tabela_unidades(rel)}{destaque}"
     rodape = "O relatório completo (dia, mês e ano por unidade) segue em anexo em PDF."
-    return _moldura(d, f"Comprador: {escape(comprador.nome)} · {escape(comprador.nomes_departamentos)}", corpo, rodape, logo_uri)
+    return _moldura(d, f"Departamento: {escape(comprador.nome)}", corpo, rodape, logo_uri)

@@ -34,6 +34,41 @@ def _ating_tom(valor):
 
 
 # ---------------------------------------------------------------- pagina 1
+def _rs(valor, sinal: bool = False) -> str:
+    """R$ 1.234 (com sinal explicito quando sinal=True: +R$ 1.234 / -R$ 1.234)"""
+    if valor is None:
+        return "-"
+    s = "-" if round(valor) < 0 else ("+" if sinal else "")
+    return f"{s}R$ {f.inteiro(abs(valor))}"
+
+
+def _margem_lado_a_lado(t: Indicadores, p: Periodo) -> dict:
+    """Margem no formato 'R$ | %' (relatorio por departamento)."""
+    desvio_rs = t.margem_valor - t.meta_margem_valor
+    vs_rs = vs_pct = vs_pp = None
+    if t.margem_ano_anterior:
+        vs_rs = t.margem_valor - t.margem_ano_anterior
+        vs_pct = t.margem_valor / t.margem_ano_anterior - 1
+        if t.venda_ano_anterior and t.margem is not None:  # diferenca da taxa de margem (p.p.)
+            vs_pp = t.margem - t.margem_ano_anterior / t.venda_ano_anterior
+    return {
+        "m_meta": f"{_rs(t.meta_margem_valor)} | {f.percentual(t.meta_margem)}",
+        "m_real": f"{_rs(t.margem_valor)} | {f.percentual(t.margem)}",
+        # R$ e % de desvio / vs 2025 levam cor propria (o R$ pode divergir do % quando a venda fica abaixo da meta)
+        "m_desvio_rs": _rs(desvio_rs, True),
+        "m_desvio_rs_tom": _sinal_tom(desvio_rs if t.meta_margem_valor else None),
+        "m_desvio_pp": f.pontos_percentuais(t.desvio_margem),
+        "m_desvio_pp_tom": _sinal_tom(t.desvio_margem),
+        "m_vs_rs": _rs(vs_rs, True),
+        "m_vs_rs_tom": _sinal_tom(vs_rs),
+        "m_vs_pct": f.percentual(vs_pct, True),
+        "m_vs_pct_tom": _sinal_tom(vs_pct),
+        "m_vs_pp": f.pontos_percentuais(vs_pp),
+        "m_vs_pp_tom": _sinal_tom(vs_pp),
+        "mostra_m_vs": p.nome != "dia",  # margem vs 2025 so no acumulado do mes e do ano
+    }
+
+
 def _cartao_resumo(titulo, datas, classe, p: Periodo, com_cupons: bool = True):
     t: Indicadores = p.total
     return {
@@ -65,7 +100,8 @@ def _cartao_resumo(titulo, datas, classe, p: Periodo, com_cupons: bool = True):
         "perda_pct": f.percentual(t.perda_pct),
         "mostra_perda_pct": p.nome != "dia",
         "mostra_dctos": com_cupons,
-        "modo_comprador": not com_cupons,  # margem em destaque e perdas numa linha so
+        "modo_comprador": not com_cupons,  # margem e perdas no formato "R$ | %"
+        **(_margem_lado_a_lado(t, p) if not com_cupons else {}),
     }
 
 

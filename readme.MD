@@ -18,11 +18,11 @@ No terminal, dentro da pasta do projeto:
 | `gerar_relatorio.py --data 26/11/2026` | Usa a data informada (DD/MM/AAAA) |
 | `gerar_relatorio.py --sem-ia` | Gera tudo **sem chamar a API** (não gasta nada; bom para testar layout) |
 | `gerar_relatorio.py --ver-sinais` | Só mostra no terminal os números enviados à IA; não gera arquivos nem chama a API |
-| `gerar_relatorio.py --modelo comprador` | Gera um PDF (4 páginas) + corpo de e-mail para **cada comprador** do cadastro (sem IA) |
-| `gerar_relatorio.py --modelo comprador --comprador bebidas` | Só o comprador cujo nome contém "bebidas" |
-| `gerar_relatorio.py --modelo todos` | Diretoria + todos os compradores |
+| `gerar_relatorio.py --modelo departamento` | Um PDF (4 páginas) + corpo de e-mail para **cada departamento** do cadastro (sem IA) |
+| `gerar_relatorio.py --modelo departamento --departamento bebidas` | Só o departamento Bebidas (nome ou código) |
+| `gerar_relatorio.py --modelo todos` | Diretoria + departamentos + unidades |
 | `gerar_relatorio.py --modelo unidade` | Acompanhamento comercial por unidade (replica do NPrinting): consolidado de 32 páginas + 1 PDF por loja |
-| `--cadastro caminho.json` | Usa outro arquivo de compradores (padrão `data/input/compradores.json`) |
+| `--cadastro caminho.json` | Usa outro cadastro de envio por departamento (padrão `data/input/departamentos.json`) |
 
 > Com a IA ativa, cada execução gasta alguns centavos. Para mexer só no layout, use `--sem-ia`.
 
@@ -40,19 +40,22 @@ No terminal, dentro da pasta do projeto:
 
 Para começar limpo (ex.: ao entrar em produção, depois de testes), apague a pasta `historico/` e o arquivo `briefing_historico.json`.
 
-## Relatório do comprador
+## Relatório por departamento
 
-Mesmo layout da diretoria, filtrado pelos departamentos do comprador, em 4 páginas: resumo (sem Dctos e ticket médio)
-e dia / mês / ano por unidade (com subtotais por bandeira). Não usa IA: o e-mail traz resumo, resultado do período
-e tabelas com formatação condicional (piores e melhores unidades).
+Mesmo layout da diretoria, filtrado por **departamento** (não por pessoa: nenhum nome de comprador aparece
+em relatórios ou e-mails), em 4 páginas: resumo e dia / mês / ano por unidade (com subtotais por bandeira).
+Na página 1 não há Dctos nem ticket médio; Margem e Perdas usam o formato `R$ | %`
+(meta de margem, margem realizada, desvio de margem e, no mês e no ano, margem vs. 2025).
+Não usa IA: o e-mail traz resumo, resultado do período e tabelas com formatação condicional.
 
-Cadastro em `data/input/compradores.json` (modelo em `compradores.exemplo.json`):
+Cadastro de envio em `data/input/departamentos.json` (vários e-mails por departamento):
 
 ```json
-{"compradores": [{"nome": "Comprador Bebidas", "email": "a@b.com.br", "departamentos": ["101"]}]}
+{"departamentos": [{"departamento": "101", "emails": ["a@empresa.com", "b@empresa.com"]}]}
 ```
 
-`email` aceita uma lista; um comprador pode ter vários departamentos. Saída em `data/output/compradores/<nome>/`.
+`departamento` aceita código ou nome. Só os departamentos listados geram relatório. Saída em
+`data/output/departamentos/<departamento>/`. O formato antigo (`compradores.json`) ainda é lido, mas os nomes são ignorados.
 
 ## Acompanhamento comercial por unidade (replica do NPrinting)
 
@@ -70,6 +73,23 @@ Estoque, Quebra ID e indicador por funcionário; "Δ Qtde." e "% Part Oferta" ap
 
 Toda execução grava `data/output/manifesto.json` com um item por e-mail (`para`, `assunto`, `corpo_html`, `anexos`).
 O n8n só precisa ler essa lista e enviar. Destinatários da diretoria: variável `EMAILS_DIRETORIA` (separados por vírgula).
+
+## Portal de consulta (chatbot)
+
+Portal em Streamlit onde se pergunta em linguagem natural (ex.: "Quanto a bandeira Rede Top vendeu ontem?").
+O Claude escolhe a consulta, o Python calcula os números nas bases (mesmas regras dos relatórios) e o Claude escreve a resposta;
+o modelo não inventa números. Perguntas sobre períodos que a base não tem (semana, mês fechado, histórico) recebem a explicação.
+
+```powershell
+.venv\Scripts\python.exe -m streamlit run portal.py
+```
+
+- Precisa de `ANTHROPIC_API_KEY` no `.env`. Modelo: `AGENTE_MODEL` (padrão `claude-sonnet-5-5`).
+- Perfil de acesso na barra lateral (Diretoria, Departamento ou Unidade): a restrição é aplicada no código das consultas.
+  No piloto a escolha é manual; para produção o perfil deve vir do login.
+- Senha opcional: defina `PORTAL_SENHA` para exigir senha antes de mostrar qualquer dado.
+- A data de referência padrão é o dia anterior à geração das bases e pode ser alterada na barra lateral.
+- Código: `portal.py` (interface), `app/agente/` (`consultas.py` cálculos, `agente.py` ferramentas e prompt, `dados.py` bases).
 
 ## Arquivos de entrada (`data/input/`)
 
@@ -118,7 +138,8 @@ Instalação das dependências: `.venv\Scripts\python.exe -m pip install -r requ
 | Números que a IA recebe | `app/sinais.py` |
 | Instruções e tom da IA | `app/briefing.py` |
 | Layout do e-mail | `app/email_html.py` |
-| Relatório do comprador (páginas e filtro) | `app/relatorio_comprador.py`, `app/compradores.py` |
+| Portal de consulta (perguntas e respostas) | `portal.py`, `app/agente/` |
+| Relatório por departamento (páginas e filtro) | `app/relatorio_comprador.py`, `app/compradores.py` (cadastro) |
 
 ## Pendências
 
