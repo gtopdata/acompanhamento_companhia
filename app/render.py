@@ -51,7 +51,17 @@ def _margem_lado_a_lado(t: Indicadores, p: Periodo) -> dict:
         vs_pct = t.margem_valor / t.margem_ano_anterior - 1
         if t.venda_ano_anterior and t.margem is not None:  # diferenca da taxa de margem (p.p.)
             vs_pp = t.margem - t.margem_ano_anterior / t.venda_ano_anterior
+    # mesmas lojas: mesma logica da venda (exclui lojas novas)
+    ml = p.total_mesmas_lojas
+    vs_rs_ml = vs_pct_ml = None
+    if ml.margem_ano_anterior:
+        vs_rs_ml = ml.margem_valor - ml.margem_ano_anterior
+        vs_pct_ml = ml.margem_valor / ml.margem_ano_anterior - 1
     return {
+        "m_vs_ml_rs": _rs(vs_rs_ml, True),
+        "m_vs_ml_rs_tom": _sinal_tom(vs_rs_ml),
+        "m_vs_ml_pct": f.percentual(vs_pct_ml, True),
+        "m_vs_ml_pct_tom": _sinal_tom(vs_pct_ml),
         "m_meta": f"{_rs(t.meta_margem_valor)} | {f.percentual(t.meta_margem)}",
         "m_real": f"{_rs(t.margem_valor)} | {f.percentual(t.margem)}",
         # R$ e % de desvio / vs 2025 levam cor propria (o R$ pode divergir do % quando a venda fica abaixo da meta)

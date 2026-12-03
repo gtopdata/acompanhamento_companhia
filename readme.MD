@@ -67,7 +67,7 @@ Gerentes: `data/input/gerentes.json` no formato `{"007": ["gerente@empresa.com"]
 
 Fontes: bases por departamento e por loja, `fato_gestao_diaria_dia.parquet` (venda dia a dia; precisa ter todos os dias do mês
 atual e do mesmo mês do ano anterior) e `dim_unidade` (m² e PDVs). **Fora por falta de dados:** blocos de Padaria e Açougue,
-Estoque, Quebra ID e indicador por funcionário; "Δ Qtde." e "% Part Oferta" aparecem com "-".
+Estoque e indicador por funcionário; "Δ Qtde." e "% Part Oferta" aparecem com "-". Nas tabelas de quebras, só Perdas e Quebra Total (ambos = coluna `Perda`).
 
 ### Manifesto de envios
 

@@ -5,7 +5,7 @@ Uma pagina por unidade (mais uma de total). Cada gerente recebe a pagina da sua 
 Fontes: fato_gestao_diaria_loja_dpto (dia e acumulado do mes por departamento), fato_gestao_diaria_dia
 (venda diaria, usada nas tabelas VENDA DIA / VENDA ACUMULADA e no dia do ano anterior),
 fato_gestao_diaria_loja (cupons) e dim_unidade (m2 e PDVs).
-Nao disponiveis nas bases atuais (ficam fora): Padaria, Acougue, Estoque, Quebra ID e funcionarios.
+Nao disponiveis nas bases atuais (ficam fora): Padaria, Acougue, Estoque e funcionarios.
 """
 import calendar
 from datetime import date, datetime, timedelta
@@ -246,13 +246,13 @@ def tabela_quebras(v: Visao, periodo: str, d: str) -> str:
     def cel(ids):
         perda, venda = _s(atual, ids, "Perda"), _s(atual, ids, "Venda")
         pct = _div(perda, venda) or 0.0
-        return [_td("-", "r"), _td("-", "r"), _td(_n(perda), "r"), _td(_p(pct), "r"), _td(_n(perda), "r"), _td(_p(pct), "r")]
+        return [_td(_n(perda), "r"), _td(_p(pct), "r"), _td(_n(perda), "r"), _td(_p(pct), "r")]
 
     nome = "Dia" if dia else "Acumulado"
     return _caixa(
         f"Acompanhamento {nome} Quebras - {d}",
-        ["Quebra ID", "%", "Perdas", "%", "Quebra Total", "%"],
-        _linhas_depto(cel, 6),
+        ["Perdas", "%", "Quebra Total", "%"],
+        _linhas_depto(cel, 4),
     )
 
 
@@ -447,19 +447,19 @@ def pagina(v: Visao, nome_unidade: str) -> str:
 <div class="linha">
   <div class="col-esq">{tabela_diaria(v, False)}</div>
   <div class="col-meio">{venda_dia}</div>
-  <div class="col-dir"><div style="flex:1">{mg_dia}</div><div style="flex:0.66">{qb_dia}</div></div>
+  <div class="col-dir"><div style="flex:1">{mg_dia}</div><div style="flex:0.45">{qb_dia}</div></div>
 </div>
 <div class="linha">
   <div class="col-esq">{tabela_diaria(v, True)}</div>
   <div class="col-meio">{venda_ac}</div>
-  <div class="col-dir"><div style="flex:1">{mg_ac}</div><div style="flex:0.66">{qb_ac}</div></div>
+  <div class="col-dir"><div style="flex:1">{mg_ac}</div><div style="flex:0.45">{qb_ac}</div></div>
 </div>
 <div class="linha">
   <div class="col-esq"></div>
   <div class="col-meio" style="width:930px">{tabela_meta(v, d)}</div>
   <div class="col-dir">{caixas_resumo(v, d)}</div>
 </div>
-<div class="rodape">Blocos de Padaria, Açougue (com/sem manipulação) e Estoque, Quebra ID e indicadores por funcionário dependem de bases ainda não disponíveis.</div>
+<div class="rodape">Blocos de Padaria, Açougue (com/sem manipulação) e Estoque e indicadores por funcionário dependem de bases ainda não disponíveis.</div>
 </section>"""
 
 
