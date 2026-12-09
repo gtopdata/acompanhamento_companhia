@@ -145,3 +145,11 @@ Instalação das dependências: `.venv\Scripts\python.exe -m pip install -r requ
 
 - **Meta total do mês e do ano:** a base traz meta futura (`FlagDiaRealizado = 0`) só no ano; o relatório usa a meta proporcional até a data.
 - **Produção:** Dockerfile, leitura automática da pasta do coordenador e fluxo no n8n (agendamento e envio do e-mail com o PDF).
+
+## Briefing da IA: loja nova e descobertas
+
+O e-mail da diretoria traz, além do resumo e dos pontos de atenção:
+- **Loja nova em acompanhamento:** bloco diário para as lojas listadas em `INAUGURACOES` (`app/unidades.py`, hoje a 022 - Porto Belo, inaugurada em 03/12/2026). Compara com a média da bandeira (venda média diária, margem, ticket, cartão próprio, perda) e lembra que é loja nova. Para acompanhar uma nova abertura, acrescente a loja e a data nesse dicionário.
+- **O que os números revelam:** até 2 leituras cruzadas (ex.: quanto as lojas novas contribuem para o crescimento, contraste entre bandeiras, cartão próprio, venda acima da meta com margem abaixo).
+
+Os números dessas leituras são calculados em `app/sinais.py`; a IA só interpreta. Regras e tom: `app/briefing.py`.

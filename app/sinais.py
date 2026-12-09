@@ -11,7 +11,8 @@ from pathlib import Path
 import pandas as pd
 
 from app.departamentos import GRUPOS
-from app.metrics import COL_DEPTO, COL_UNIDADE, Indicadores, Periodo
+from app.metrics import COL_DEPTO, COL_UNIDADE, Indicadores, Periodo, _somar
+from app.unidades import INAUGURACOES, NAO_LOJAS, UNIDADES
 
 NOMES_DEPTO = {id_: nome for _, deptos in GRUPOS for id_, nome in deptos}
 
@@ -96,7 +97,8 @@ def salvar_briefing(arquivo: Path, data_ref: date, briefing: dict) -> None:
     todos = [b for b in todos if b["data"] != data_ref.isoformat()]
     todos.append({
         "data": data_ref.isoformat(),
-        "itens": [{"chave": i["entidade_chave"], "titulo": i["titulo"]} for i in briefing.get("itens", [])],
+        "itens": [{"chave": i["entidade_chave"], "titulo": i["titulo"]}
+                  for i in briefing.get("itens", []) + briefing.get("descobertas", [])],
     })
     arquivo.write_text(json.dumps(todos[-60:], ensure_ascii=False), encoding="utf-8")
 
@@ -140,12 +142,215 @@ def _drill_departamentos(df_dpto: pd.DataFrame, cod: str, ano: int, saldo_unidad
     ]
 
 
+def _pp(v):
+    return None if v is None else _r(v * 100, 2)
+
+
+def _agregado(itens: list[Indicadores]) -> dict | None:
+    """Indicadores agregados de um grupo de lojas (media ponderada pelo proprio total)."""
+    itens = [i for i in itens if i.venda]
+    if not itens:
+        return None
+    t = _somar(itens)
+    return {
+        "lojas": len(itens),
+        "venda": _r(t.venda, 0),
+        "atingimento": _r(t.atingimento) if t.tem_meta else None,
+        "saldo": _r(t.saldo, 0) if t.tem_meta else None,
+        "margem": _r(t.margem),
+        "desvio_margem_pp": _pp(t.desvio_margem),
+        "ticket_medio": _r(t.ticket, 2),
+        "perda_pct": _r(t.perda_pct),
+        "cartao_proprio_pct": _r(t.cartao_pct),
+        "vs_ano_anterior": _r(t.vs_ano_anterior),
+    }
+
+
+def _departamentos_da_unidade(df_dpto: pd.DataFrame, cod: str, ano: int) -> dict:
+    """Mix e desempenho por departamento de uma unidade no mes (ignora metas suspeitas)."""
+    base = df_dpto[
+        (df_dpto["Ano"] == ano) & (df_dpto["FlagMes"] == 1) & (df_dpto["FlagDiaRealizado"] != 0)
+        & (df_dpto[COL_UNIDADE] == cod)
+    ]
+    g = base.groupby(COL_DEPTO)[["Venda", "Meta Venda", "Margem", "Meta Margem"]].sum()
+    total = g["Venda"].sum()
+    if not total:
+        return {}
+    g["part"] = g["Venda"] / total
+    mix = [{"departamento": NOMES_DEPTO.get(d, d), "participacao_na_venda": _r(r["part"])}
+           for d, r in g.sort_values("Venda", ascending=False).head(3).iterrows()]
+    c = g[g["Meta Venda"] > 0].copy()
+    c["ating"] = c["Venda"] / c["Meta Venda"]
+    lo, hi = FAIXA_ATING_PLAUSIVEL
+    c = c[(c["ating"] >= lo) & (c["ating"] <= hi)]
+    c["saldo"] = c["Venda"] - c["Meta Venda"]
+
+    def _lista(df):
+        return [{"departamento": NOMES_DEPTO.get(d, d), "atingimento": _r(r["ating"]), "saldo": _r(r["saldo"], 0)}
+                for d, r in df.iterrows()]
+
+    return {
+        "maiores_participacoes_no_mix": mix,
+        "departamentos_mais_acima_da_meta": _lista(c[c["saldo"] > 0].sort_values("saldo", ascending=False).head(2)),
+        "departamentos_mais_abaixo_da_meta": _lista(c[c["saldo"] < 0].sort_values("saldo").head(2)),
+    }
+
+
+def _serie_diaria(df_dia: pd.DataFrame | None, cod: str, data_ref: date) -> list[dict]:
+    """Venda dia a dia da unidade no mes (quando a base diaria trouxer o ano corrente)."""
+    if df_dia is None or "data" not in df_dia.columns:
+        return []
+    x = df_dia[(df_dia[COL_UNIDADE] == cod) & (df_dia["data"].dt.year == data_ref.year)
+               & (df_dia["data"].dt.month == data_ref.month)]
+    if x.empty:
+        return []
+    g = x.groupby(x["data"].dt.day)[["Venda", "Meta Venda"]].sum()
+    return [{"dia": int(d), "venda": _r(r["Venda"], 0),
+             "atingimento": _r(r["Venda"] / r["Meta Venda"]) if r["Meta Venda"] else None}
+            for d, r in g.iterrows()]
+
+
+def _lojas_novas_em_acompanhamento(rel, df_dpto, df_dia, data_ref, snapshots, bandeira_de) -> list[dict]:
+    """Bloco dedicado as lojas novas com data de inauguracao conhecida (INAUGURACOES)."""
+    mes, dia = rel["mes"], rel["dia"]
+    un_mes = {c: (n, i) for c, n, i in mes.unidades}
+    un_dia = {c: i for c, _, i in dia.unidades}
+    dias_dec = data_ref.day
+    saida = []
+    for cod, inaug in INAUGURACOES.items():
+        if cod not in un_mes or cod not in mes.lojas_novas or inaug > data_ref:
+            continue
+        nome, i = un_mes[cod]
+        aberta = (data_ref - inaug).days + 1
+        dias_aberta = min(aberta, dias_dec)
+        bandeira = bandeira_de.get(cod)
+        pares = [ii for c, (n, ii) in un_mes.items()
+                 if c != cod and c not in NAO_LOJAS and c not in mes.lojas_novas and ii.venda]
+        pares_b = [ii for c, (n, ii) in un_mes.items()
+                   if bandeira_de.get(c) == bandeira and c != cod and c not in NAO_LOJAS
+                   and c not in mes.lojas_novas and ii.venda]
+        media_diaria = i.venda / dias_aberta if dias_aberta else None
+        medias_pares = [ii.venda / dias_dec for ii in pares]
+        ranking = 1 + sum(1 for m in medias_pares if media_diaria is not None and m > media_diaria)
+        media_b = (sum(medias_pares_b := [ii.venda / dias_dec for ii in pares_b]) / len(pares_b)) if pares_b else None
+        d = un_dia[cod]
+        item = {
+            "unidade": f"{cod} - {nome}",
+            "bandeira": bandeira,
+            "inauguracao": inaug.isoformat(),
+            "dias_desde_a_inauguracao": aberta,
+            "observacao": "Loja nova: nao ha base de 2025; numeros nos primeiros dias tendem a oscilar.",
+            "venda_acumulada": _r(i.venda, 0),
+            "meta_acumulada": _r(i.meta, 0),
+            "atingimento": _r(i.atingimento) if i.tem_meta else None,
+            "saldo_vs_meta": _r(i.saldo, 0) if i.tem_meta else None,
+            "venda_media_diaria_desde_a_abertura": _r(media_diaria, 0),
+            "venda_media_diaria_media_das_lojas_da_bandeira": _r(media_b, 0),
+            "posicao_na_venda_media_diaria_entre_lojas": f"{ranking}a de {len(pares) + 1}",
+            "dia_anterior": {
+                "data": data_ref.isoformat(),
+                "venda": _r(d.venda, 0),
+                "meta": _r(d.meta, 0),
+                "atingimento": _r(d.atingimento) if d.tem_meta else None,
+                "vs_media_diaria_da_loja": _r(d.venda / media_diaria - 1) if media_diaria and d.venda > 0 else None,
+                "sem_venda_registrada_no_dia": d.venda <= 0 and d.meta > 0,
+            },
+            "margem": _r(i.margem), "meta_margem": _r(i.meta_margem), "desvio_margem_pp": _pp(i.desvio_margem),
+            "margem_media_das_lojas_da_bandeira": (_agregado(pares_b) or {}).get("margem"),
+            "ticket_medio": _r(i.ticket, 2),
+            "ticket_medio_das_lojas_da_bandeira": (_agregado(pares_b) or {}).get("ticket_medio"),
+            "cupons_no_periodo": _r(i.cupons, 0),
+            "cartao_proprio_pct_da_venda": _r(i.cartao_pct),
+            "cartao_proprio_pct_medio_das_lojas_da_bandeira": (_agregado(pares_b) or {}).get("cartao_proprio_pct"),
+            "perda_pct": _r(i.perda_pct),
+            "perda_pct_media_das_lojas_da_bandeira": (_agregado(pares_b) or {}).get("perda_pct"),
+            "historico_do_dia_nos_briefings_anteriores": [
+                {"data": s["data"], "atingimento_dia": s["unidades"].get(cod, {}).get("ating_dia"),
+                 "saldo_dia": s["unidades"].get(cod, {}).get("saldo_dia")}
+                for s in snapshots[:7] if cod in s.get("unidades", {})
+            ],
+            "venda_dia_a_dia_no_mes": _serie_diaria(df_dia, cod, data_ref),
+        }
+        if df_dpto is not None:
+            item["departamentos"] = _departamentos_da_unidade(df_dpto, cod, data_ref.year)
+        saida.append(item)
+    return saida
+
+
+def _insights_cruzados(rel, bandeira_de: dict, linhas_mes: list[dict]) -> dict:
+    """Leituras que cruzam indicadores (o que 'brilha' alem do obvio). Tudo deterministico."""
+    mes, ano = rel["mes"], rel["ano"]
+    out = {}
+
+    # 1) quem explica o crescimento: lojas novas x mesmas lojas
+    novas = [i for c, _, i in mes.unidades if c in mes.lojas_novas and i.venda]
+    base_ant = mes.total.venda_ano_anterior
+    if novas and base_ant:
+        v_novas = sum(i.venda for i in novas)
+        a_novas = sum(i.venda_ano_anterior or 0 for i in novas)  # lojas que ja existiam em 2025 mas sao "novas"
+        out["crescimento_e_lojas_novas_mes"] = {
+            "vs_ano_anterior_todas_as_lojas": _r(mes.total.vs_ano_anterior),
+            "vs_ano_anterior_mesmas_lojas": _r(mes.total_mesmas_lojas.vs_ano_anterior),
+            "contribuicao_das_lojas_novas_ao_crescimento_pp": _pp((v_novas - a_novas) / base_ant),
+            "lojas_novas": [f"{c} - {n}" for c, n, i in mes.unidades if c in mes.lojas_novas and i.venda],
+        }
+
+    # 2) bandeiras lado a lado (mes e dia)
+    def _por_bandeira(periodo):
+        grupos = {}
+        for c, _, i in periodo.unidades:
+            b = bandeira_de.get(c)
+            if b and c not in NAO_LOJAS and i.venda:
+                grupos.setdefault(b, []).append(i)
+        return {b: _agregado(itens) for b, itens in grupos.items()}
+
+    out["bandeiras"] = {"mes": _por_bandeira(mes), "dia_anterior": _por_bandeira(rel["dia"]), "ano": _por_bandeira(ano)}
+
+    # 3) cartao proprio: onde pesa mais / menos (lojas, mes)
+    lojas = [(c, n, i) for c, n, i in mes.unidades if c not in NAO_LOJAS and i.venda > 0]
+    por_cartao = sorted(lojas, key=lambda x: x[2].cartao_pct or 0, reverse=True)
+    out["cartao_proprio_mes"] = {
+        "pct_da_venda_total": _r(mes.total.cartao_pct),
+        "valor": _r(mes.total.cartao, 0),
+        "maiores_representatividades": [{"unidade": f"{c} - {n}", "pct": _r(i.cartao_pct)} for c, n, i in por_cartao[:3]],
+        "menores_representatividades": [{"unidade": f"{c} - {n}", "pct": _r(i.cartao_pct)} for c, n, i in por_cartao[-3:]],
+    }
+
+    # 4) venda acima da meta com margem abaixo da meta (e o custo em R$ da margem)
+    cruz = [x for x in linhas_mes if x["saldo_mes"] > 0 and (x["desvio_margem_mes_pp"] or 0) < 0]
+    cruz.sort(key=lambda x: x["impacto_margem_mes_rs"] or 0)
+    out["acima_da_meta_de_venda_com_margem_abaixo_da_meta_mes"] = [
+        {"unidade": x["unidade"], "atingimento_mes": x["atingimento_mes"],
+         "desvio_margem_pp": x["desvio_margem_mes_pp"], "impacto_margem_rs": x["impacto_margem_mes_rs"]}
+        for x in cruz[:3]
+    ]
+
+    # 5) perdas: onde pesam mais (lojas, mes)
+    perdas = sorted(lojas, key=lambda x: x[2].perda_pct or 0, reverse=True)
+    out["perdas_mes"] = {
+        "perda_pct_total": _r(mes.total.perda_pct),
+        "maiores_perda_pct": [{"unidade": f"{c} - {n}", "perda_pct": _r(i.perda_pct)} for c, n, i in perdas[:3]],
+    }
+
+    # 6) departamentos que mais cresceram / recuaram vs ano anterior (mes, metas plausiveis nao importam aqui)
+    deps = [(nome, i) for _, _, itens in mes.grupos for _, nome, i in itens if i.venda > 50_000 and i.vs_ano_anterior is not None]
+    deps.sort(key=lambda x: x[1].vs_ano_anterior, reverse=True)
+    out["departamentos_vs_ano_anterior_mes"] = {
+        "maiores_crescimentos": [{"departamento": n, "vs_ano_anterior": _r(i.vs_ano_anterior)} for n, i in deps[:3]],
+        "maiores_recuos": [{"departamento": n, "vs_ano_anterior": _r(i.vs_ano_anterior)}
+                           for n, i in deps[::-1] if i.vs_ano_anterior < 0][:3],
+    }
+    return out
+
+
 def coletar_sinais(
     rel: dict[str, Periodo],
     df_dpto: pd.DataFrame | None,
     data_ref: date,
     snapshots: list[dict],
     briefings_anteriores: list[dict],
+    bandeira_de: dict | None = None,
+    df_dia: pd.DataFrame | None = None,
 ) -> dict:
     dias_mes = calendar.monthrange(data_ref.year, data_ref.month)[1]
     dias_dec = data_ref.day
@@ -267,6 +472,10 @@ def coletar_sinais(
             "maiores_deficits_mes": deptos_deficit,
             "metas_suspeitas_possivel_erro_de_dado": suspeitos,
         },
+        "loja_nova_em_acompanhamento": _lojas_novas_em_acompanhamento(
+            rel, df_dpto, df_dia, data_ref, snapshots, bandeira_de or {}
+        ),
+        "leituras_cruzadas": _insights_cruzados(rel, bandeira_de or {}, linhas),
         "historico_proprio_disponivel_dias": len(snapshots),
         "perda_disponivel": any(
             (i.perda or 0) != 0 for p in rel.values() for _, _, i in p.unidades

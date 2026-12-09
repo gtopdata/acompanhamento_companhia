@@ -60,6 +60,21 @@ class Indicadores:
     venda_ano_anterior: float | None = None
     margem_ano_anterior: float | None = None
     cartao: float = 0.0  # venda no cartao proprio (R$)
+    cupons_ano_anterior: float | None = None
+
+    @property
+    def vs_cupons(self):
+        """variacao do fluxo (cupons) vs. ano anterior"""
+        r = _div(self.cupons, self.cupons_ano_anterior)
+        return None if r is None else r - 1
+
+    @property
+    def vs_ticket(self):
+        """variacao do ticket medio vs. ano anterior"""
+        ant = _div(self.venda_ano_anterior, self.cupons_ano_anterior)
+        atual = self.ticket
+        r = _div(atual, ant)
+        return None if r is None else r - 1
 
     @property
     def cartao_pct(self):
@@ -125,6 +140,7 @@ def _indicadores(linhas: pd.DataFrame, linhas_ant: pd.DataFrame) -> Indicadores:
     col_cartao = _col_cartao(linhas)
     venda_ant = linhas_ant["Venda"].sum() if len(linhas_ant) else None
     margem_ant = linhas_ant["Margem"].sum() if len(linhas_ant) else None
+    cup_ant = linhas_ant["Qtde. Dcto"].sum() if len(linhas_ant) and "Qtde. Dcto" in linhas_ant else None
     return Indicadores(
         venda=float(linhas["Venda"].sum()),
         meta=float(linhas["Meta Venda"].sum()),
@@ -135,6 +151,7 @@ def _indicadores(linhas: pd.DataFrame, linhas_ant: pd.DataFrame) -> Indicadores:
         cartao=float(linhas[col_cartao].sum()) if col_cartao else 0.0,
         venda_ano_anterior=None if venda_ant is None else float(venda_ant),
         margem_ano_anterior=None if margem_ant is None else float(margem_ant),
+        cupons_ano_anterior=float(cup_ant) if cup_ant else None,
     )
 
 
@@ -185,6 +202,7 @@ def calcular_periodo(df: pd.DataFrame, nome: str, ano: int, lojas_novas=None) ->
 def _somar(itens: list[Indicadores]) -> Indicadores:
     anteriores = [i.venda_ano_anterior for i in itens if i.venda_ano_anterior is not None]
     margens_ant = [i.margem_ano_anterior for i in itens if i.margem_ano_anterior is not None]
+    cupons_ant = [i.cupons_ano_anterior for i in itens if i.cupons_ano_anterior is not None]
     return Indicadores(
         venda=sum(i.venda for i in itens),
         meta=sum(i.meta for i in itens),
@@ -195,6 +213,7 @@ def _somar(itens: list[Indicadores]) -> Indicadores:
         cartao=sum(i.cartao for i in itens),
         venda_ano_anterior=sum(anteriores) if anteriores else None,
         margem_ano_anterior=sum(margens_ant) if margens_ant else None,
+        cupons_ano_anterior=sum(cupons_ant) if cupons_ant else None,
     )
 
 

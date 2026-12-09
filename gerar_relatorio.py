@@ -57,7 +57,9 @@ def gerar_diretoria(df, df_dpto, data_ref, args) -> dict | None:
     arq_briefings = config.OUTPUT_DIR / "briefing_historico.json"
     snaps = sinais.carregar_snapshots(pasta_hist, data_ref)
     anteriores = sinais.carregar_briefings_anteriores(arq_briefings, data_ref)
-    s = sinais.coletar_sinais(rel, df_dpto, data_ref, snaps, anteriores)
+    df_dia = nprinting.carregar_dia(config.INPUT_DIR / "fato_gestao_diaria_dia.parquet")
+    bandeira_de = bandeiras_por_unidade(config.INPUT_DIR / "dim_unidade.parquet")
+    s = sinais.coletar_sinais(rel, df_dpto, data_ref, snaps, anteriores, bandeira_de, df_dia)
 
     if args.ver_sinais:
         print(json.dumps(s, ensure_ascii=False, indent=1))

@@ -162,6 +162,39 @@ def _item(i: dict) -> str:
     )
 
 
+def _loja_nova(b: dict | None) -> str:
+    """Bloco de acompanhamento da loja recem-inaugurada (texto escrito pela IA)."""
+    if not b:
+        return ""
+    obs = "".join(
+        f'<li style="margin:3px 0">{escape(o)}</li>' for o in b.get("observacoes", [])
+    )
+    return (
+        f'<div style="margin-top:16px;border:1px solid {LINE};border-left:4px solid #2a6df4;border-radius:8px;'
+        f'background:#fff;padding:12px 14px">'
+        f'<div style="font-size:11px;font-weight:700;color:#2a6df4;letter-spacing:.4px">LOJA NOVA EM ACOMPANHAMENTO</div>'
+        f'<div style="font-size:14px;font-weight:700;color:{NAVY};margin-top:3px">{escape(b["unidade"])}</div>'
+        f'<div style="font-size:12.5px;color:#33415c;line-height:1.5;margin-top:5px">{escape(b["resumo"])}</div>'
+        f'<ul style="margin:6px 0 0;padding-left:18px;font-size:12.5px;color:#33415c;line-height:1.5">{obs}</ul>'
+        f'<div style="font-size:12.5px;color:{NAVY};line-height:1.5;margin-top:6px">'
+        f'<b>Para acompanhar:</b> {escape(b["monitorar"])}</div></div>'
+    )
+
+
+def _descobertas(itens: list[dict] | None) -> str:
+    if not itens:
+        return ""
+    cards = "".join(
+        f'<div style="border:1px solid {LINE};border-radius:8px;background:#fff;padding:10px 14px;margin-top:8px">'
+        f'<div style="font-size:13px;font-weight:700;color:{NAVY}">{escape(d["titulo"])}</div>'
+        f'<div style="font-size:12.5px;color:#33415c;line-height:1.5;margin-top:3px">{escape(d["texto"])}</div></div>'
+        for d in itens
+    )
+    return (
+        f'<div style="margin-top:18px;font-size:13px;font-weight:700;color:{NAVY}">O que os números revelam</div>{cards}'
+    )
+
+
 def montar_email(
     rel: dict[str, Periodo], data_ref: date, briefing: dict | None, logo_uri: str | None = None
 ) -> str:
@@ -184,7 +217,8 @@ def montar_email(
             f'{escape(briefing["destaque_positivo"])}</div>'
             if briefing.get("destaque_positivo") else ""
         )
-        texto_resumo, texto_itens = resumo, itens + destaque
+        texto_resumo = resumo + _loja_nova(briefing.get("loja_nova"))
+        texto_itens = itens + _descobertas(briefing.get("descobertas")) + destaque
     else:
         texto_itens = ""
         texto_resumo = (

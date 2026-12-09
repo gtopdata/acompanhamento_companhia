@@ -71,3 +71,12 @@ def bandeiras_por_unidade(arquivo) -> dict[str, str]:
     dim = dim[dim[col_cod].isin(UNIDADES) & dim["Bandeira"].notna()]
     dim = dim.assign(_b=dim["Bandeira"].map(_nome_bandeira))
     return {cod: g["_b"].mode().iloc[0] for cod, g in dim.groupby(col_cod)}
+
+
+# Data de inauguracao das lojas novas acompanhadas de perto no briefing (nao vem das bases).
+# Acrescente aqui a proxima loja que abrir; ela passa a ter o bloco "Loja nova" no e-mail.
+from datetime import date as _date  # noqa: E402
+
+INAUGURACOES = {
+    "022": _date(2026, 12, 3),  # Porto Belo (Rede Top)
+}
