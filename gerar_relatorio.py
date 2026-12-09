@@ -16,6 +16,8 @@ import os
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from app.unidades import bandeiras_por_unidade
+
 from app import (briefing, compradores, config, email_html, extract, metrics, nprinting, relatorio_comprador,
                  render, sinais, unidades)
 
@@ -34,6 +36,20 @@ def _argumentos():
     return ap.parse_args()
 
 
+def _rel_bandeiras(df, data_ref) -> dict:
+    """Resultado por bandeira (Rede Top, Preceiro) para as paginas 1 extras do relatorio da diretoria."""
+    por_unidade = bandeiras_por_unidade(config.INPUT_DIR / "dim_unidade.parquet")
+    novas = metrics.identificar_lojas_novas(df, data_ref.year)
+    saida = {}
+    for _, (chave, _, _) in enumerate(render.BANDEIRAS_RESUMO):
+        unidades_b = [u for u, b in por_unidade.items() if b == chave]
+        if unidades_b:
+            saida[chave] = metrics.calcular_relatorio(
+                df[df[metrics.COL_UNIDADE].isin(unidades_b)], data_ref, None, lojas_novas=novas
+            )
+    return saida
+
+
 def gerar_diretoria(df, df_dpto, data_ref, args) -> dict | None:
     rel = metrics.calcular_relatorio(df, data_ref, df_dpto)
 
@@ -47,7 +63,7 @@ def gerar_diretoria(df, df_dpto, data_ref, args) -> dict | None:
         print(json.dumps(s, ensure_ascii=False, indent=1))
         return None
 
-    html = render.renderizar_html(rel, data_ref)
+    html = render.renderizar_html(rel, data_ref, rel_bandeiras=_rel_bandeiras(df, data_ref))
     (config.OUTPUT_DIR / "relatorio.html").write_text(html, encoding="utf-8")
     pdf = render.gerar_pdf(html, config.OUTPUT_DIR / f"gestao_{data_ref:%Y%m%d}.pdf")
     print(f"PDF gerado: {pdf}")

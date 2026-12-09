@@ -1,7 +1,7 @@
 # Acompanhamento da Companhia — Relatório diário de gestão
 
 Gera todos os dias, a partir de arquivos `.parquet`, o relatório de resultados do Grupo GTOP:
-um PDF de 7 páginas (dia, mês e ano, por unidade e por departamento), o corpo do e-mail
+um PDF de 9 páginas (resumo GTOP, Rede Top e Preceiro; depois dia, mês e ano por unidade e por departamento), o corpo do e-mail
 com um briefing escrito por IA e uma imagem do e-mail para compartilhar no WhatsApp.
 
 ## Como executar (colinha)
@@ -30,7 +30,7 @@ No terminal, dentro da pasta do projeto:
 
 | Arquivo | O que é |
 |---|---|
-| `gestao_AAAAMMDD.pdf` | Relatório completo, 7 páginas (anexo do e-mail) |
+| `gestao_AAAAMMDD.pdf` | Relatório completo, 9 páginas: 1 GTOP, 2 Rede Top, 3 Preceiro e 4 a 9 detalhe por unidade/departamento (anexo do e-mail) |
 | `email.html` | Corpo do e-mail — abra no navegador para conferir como fica |
 | `briefing_AAAAMMDD.png` | Imagem do e-mail para enviar no WhatsApp (envie como **documento** para não perder nitidez) |
 | `briefing_AAAAMMDD.json` | Texto do briefing escrito pela IA (resumo, pontos de atenção, ações) |
@@ -145,3 +145,8 @@ Instalação das dependências: `.venv\Scripts\python.exe -m pip install -r requ
 
 - **Meta total do mês e do ano:** a base traz meta futura (`FlagDiaRealizado = 0`) só no ano; o relatório usa a meta proporcional até a data.
 - **Produção:** Dockerfile, leitura automática da pasta do coordenador e fluxo no n8n (agendamento e envio do e-mail com o PDF).
+
+## Pendência: Cartão Próprio
+
+A última linha dos cards da página 1 (GTOP, Rede Top e Preceiro) já existe e aparece como "-".
+Quando houver a base, calcular em `cartao_proprio()` (`app/render.py`), no formato `R$ | %`.

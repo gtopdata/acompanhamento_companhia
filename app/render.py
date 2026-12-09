@@ -34,6 +34,15 @@ def _ating_tom(valor):
 
 
 # ---------------------------------------------------------------- pagina 1
+def cartao_proprio(p: Periodo) -> str:
+    """Linha 'Cartao Proprio' do fim da pagina 1.
+
+    Ainda nao ha base com esses dados. Quando houver, calcular aqui (ex.: venda no cartao proprio do periodo `p`
+    e % sobre a venda total `p.total.venda`) e devolver o texto no formato 'R$ x | y%'.
+    """
+    return "-"
+
+
 def _rs(valor, sinal: bool = False) -> str:
     """R$ 1.234 (com sinal explicito quando sinal=True: +R$ 1.234 / -R$ 1.234)"""
     if valor is None:
@@ -101,8 +110,9 @@ def _cartao_resumo(titulo, datas, classe, p: Periodo, com_cupons: bool = True):
         "vs_mesmas": f.percentual(p.total_mesmas_lojas.vs_ano_anterior, mostrar_mais=True),
         "vs_mesmas_tom": _sinal_tom(p.total_mesmas_lojas.vs_ano_anterior),
         "lojas_novas": ", ".join(
-            f"{c} - {n}" for c, n, _ in p.unidades if c in p.lojas_novas
+            f"{c} - {n}" for c, n, i in p.unidades if c in p.lojas_novas and (i.venda or i.meta)
         ),
+        "cartao_proprio": cartao_proprio(p),
         "meta_margem": f.percentual(t.meta_margem),
         "desvio_margem": f.pontos_percentuais(t.desvio_margem),
         "desvio_tom": _sinal_tom(t.desvio_margem),
@@ -116,7 +126,7 @@ def _cartao_resumo(titulo, datas, classe, p: Periodo, com_cupons: bool = True):
 
 
 def pagina_resumo(rel, data_ref: date, com_departamentos: bool, com_cupons: bool = True,
-                  subtitulo: str | None = None) -> dict:
+                  subtitulo: str | None = None, logo: str | None = None, marca: str | None = None) -> dict:
     dia, mes, ano = rel["dia"], rel["mes"], rel["ano"]
     d = data_ref.strftime("%d/%m/%Y")
     cartoes = [
@@ -126,7 +136,8 @@ def pagina_resumo(rel, data_ref: date, com_departamentos: bool, com_cupons: bool
     ]
     return {
         "tipo": "resumo",
-        "titulo": "Gestão do dia, mês e ano",
+        "titulo": "Gestão do dia, mês e ano" + (f" | {marca}" if marca else ""),
+        "logo": logo,
         "subtitulo": subtitulo or "Três horizontes de gestão | Metas e resultados sempre comparados dentro do mesmo período",
         "acento": "azul",
         "cartoes": cartoes,
@@ -331,9 +342,21 @@ def pagina_departamentos(p: Periodo, data_ref: date) -> dict:
     }
 
 # ------------------------------------------------------------------- render
-def montar_paginas(rel, data_ref: date) -> list[dict]:
+# Bandeiras com pagina 1 propria na diretoria: (chave em rel_bandeiras, nome exibido, arquivo da logo)
+BANDEIRAS_RESUMO = [("REDE TOP", "Rede Top", "logo redetop.png"), ("PRECEIRO", "Preceiro", "logo preceiro.png")]
+
+
+def montar_paginas(rel, data_ref: date, rel_bandeiras: dict | None = None) -> list[dict]:
+    """Pagina 1 = GTOP (total); depois uma pagina 1 por bandeira (se houver) e as paginas de detalhe."""
     com_deptos = bool(rel["dia"].grupos)
     paginas = [pagina_resumo(rel, data_ref, com_departamentos=com_deptos)]
+    for chave, nome, arq_logo in BANDEIRAS_RESUMO:
+        if rel_bandeiras and chave in rel_bandeiras:
+            paginas.append(pagina_resumo(
+                rel_bandeiras[chave], data_ref, com_departamentos=com_deptos, marca=nome,
+                logo=_logo_uri(arq_logo),
+                subtitulo=f"Bandeira {nome} | Metas e resultados sempre comparados dentro do mesmo período",
+            ))
     for nome in ("dia", "mes", "ano"):
         paginas.append(pagina_unidades(rel[nome], data_ref))
         if com_deptos:
@@ -343,21 +366,21 @@ def montar_paginas(rel, data_ref: date) -> list[dict]:
     return paginas
 
 
-def _logo_uri():
-    arq = config.INPUT_DIR / "logo.png"
+def _logo_uri(nome: str = "logo.png"):
+    arq = config.INPUT_DIR / nome
     if not arq.exists():
         return None
     return "data:image/png;base64," + base64.b64encode(arq.read_bytes()).decode()
 
 
 def renderizar_html(rel, data_ref: date, paginas: list[dict] | None = None,
-                    tag: str = "RELATÓRIO DIÁRIO") -> str:
+                    tag: str = "RELATÓRIO DIÁRIO", rel_bandeiras: dict | None = None) -> str:
     env = Environment(
         loader=FileSystemLoader(TEMPLATES_DIR),
         autoescape=select_autoescape(["html"]),
     )
     return env.get_template("report.html").render(
-        paginas=paginas if paginas is not None else montar_paginas(rel, data_ref),
+        paginas=paginas if paginas is not None else montar_paginas(rel, data_ref, rel_bandeiras),
         tag=tag,
         data_cabecalho=f"{data_ref.day:02d} {MESES[data_ref.month - 1]} {data_ref.year}",
         data_ref=data_ref.strftime("%d/%m/%Y"),
