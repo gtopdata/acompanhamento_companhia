@@ -16,6 +16,8 @@ ORDENS = {
     "atingimento": lambda i: i.atingimento,
     "vs_2025": lambda i: i.vs_ano_anterior,
     "margem": lambda i: i.margem,
+    "cartao_proprio": lambda i: i.cartao,
+    "cartao_proprio_pct": lambda i: i.cartao_pct,
     "desvio_margem": lambda i: i.desvio_margem,
 }
 
@@ -46,6 +48,9 @@ def descrever(i: Indicadores) -> dict:
         "desvio_margem_pp": _pct(i.desvio_margem),
         "venda_vs_ano_anterior_pct": _pct(i.vs_ano_anterior),
         "perda": round(i.perda, 2), "perda_fmt": _rs(i.perda), "perda_pct": _pct(i.perda_pct),
+        "venda_cartao_proprio": round(i.cartao, 2) if i.cartao else None,
+        "venda_cartao_proprio_fmt": _rs(i.cartao) if i.cartao else None,
+        "cartao_proprio_pct_da_venda": _pct(i.cartao_pct) if i.cartao else None,
         "cupons": round(i.cupons) if i.cupons else None,
         "ticket_medio": round(i.ticket, 2) if i.ticket else None,
     }

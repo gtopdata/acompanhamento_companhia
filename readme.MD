@@ -95,7 +95,7 @@ o modelo não inventa números. Perguntas sobre períodos que a base não tem (s
 
 | Arquivo | Conteúdo |
 |---|---|
-| `fato_gestao_diaria_loja.parquet` | Venda, margem, meta, cupons e perda por unidade |
+| `fato_gestao_diaria_loja.parquet` | Venda, venda no cartão próprio, margem, meta, cupons e perda por unidade |
 | `fato_gestao_diaria_loja_dpto.parquet` | Venda, margem, meta e perda por unidade e departamento |
 | `dim_unidade.parquet`, `dim_departamento.parquet` | Cadastros |
 | `logo.png` | Logo exibido no cabeçalho (opcional) |
@@ -145,8 +145,3 @@ Instalação das dependências: `.venv\Scripts\python.exe -m pip install -r requ
 
 - **Meta total do mês e do ano:** a base traz meta futura (`FlagDiaRealizado = 0`) só no ano; o relatório usa a meta proporcional até a data.
 - **Produção:** Dockerfile, leitura automática da pasta do coordenador e fluxo no n8n (agendamento e envio do e-mail com o PDF).
-
-## Pendência: Cartão Próprio
-
-A última linha dos cards da página 1 (GTOP, Rede Top e Preceiro) já existe e aparece como "-".
-Quando houver a base, calcular em `cartao_proprio()` (`app/render.py`), no formato `R$ | %`.

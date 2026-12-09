@@ -59,6 +59,12 @@ class Indicadores:
     perda: float = 0.0
     venda_ano_anterior: float | None = None
     margem_ano_anterior: float | None = None
+    cartao: float = 0.0  # venda no cartao proprio (R$)
+
+    @property
+    def cartao_pct(self):
+        """representatividade do cartao proprio sobre a venda"""
+        return _div(self.cartao, self.venda)
 
     @property
     def tem_meta(self) -> bool:
@@ -111,7 +117,12 @@ class Periodo:
     lojas_novas: frozenset = frozenset()  # codigos; ver identificar_lojas_novas
 
 
+def _col_cartao(linhas: pd.DataFrame) -> str | None:
+    return next((c for c in linhas.columns if c.startswith("Venda Cart")), None)
+
+
 def _indicadores(linhas: pd.DataFrame, linhas_ant: pd.DataFrame) -> Indicadores:
+    col_cartao = _col_cartao(linhas)
     venda_ant = linhas_ant["Venda"].sum() if len(linhas_ant) else None
     margem_ant = linhas_ant["Margem"].sum() if len(linhas_ant) else None
     return Indicadores(
@@ -121,6 +132,7 @@ def _indicadores(linhas: pd.DataFrame, linhas_ant: pd.DataFrame) -> Indicadores:
         meta_margem_valor=float(linhas["Meta Margem"].sum()),
         cupons=float(linhas["Qtde. Dcto"].sum()) if "Qtde. Dcto" in linhas else 0.0,
         perda=float(linhas["Perda"].sum()),
+        cartao=float(linhas[col_cartao].sum()) if col_cartao else 0.0,
         venda_ano_anterior=None if venda_ant is None else float(venda_ant),
         margem_ano_anterior=None if margem_ant is None else float(margem_ant),
     )
@@ -180,6 +192,7 @@ def _somar(itens: list[Indicadores]) -> Indicadores:
         meta_margem_valor=sum(i.meta_margem_valor for i in itens),
         cupons=sum(i.cupons for i in itens),
         perda=sum(i.perda for i in itens),
+        cartao=sum(i.cartao for i in itens),
         venda_ano_anterior=sum(anteriores) if anteriores else None,
         margem_ano_anterior=sum(margens_ant) if margens_ant else None,
     )

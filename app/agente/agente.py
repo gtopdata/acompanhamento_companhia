@@ -36,6 +36,9 @@ Se o pedido for ambiguo, assuma o mais provavel e diga a premissa em uma frase.
 - Voce so responde sobre os resultados de gestao. Para qualquer outro assunto, diga que so consulta \
 resultados da companhia.
 
+INDICADORES QUE AS FERRAMENTAS DEVOLVEM
+Venda e meta (R$), atingimento e saldo vs. meta, margem % e meta de margem, desvio de margem (p.p.), variacao da venda vs. ano anterior (todas as lojas e mesmas lojas), perdas (R$ e %), cupons/notas (Dctos), ticket medio e VENDA NO CARTAO PROPRIO (R$ e % da venda). Antes de dizer que uma informacao nao existe, consulte a ferramenta adequada e leia todos os campos do resultado; so diga que nao ha o dado se ele realmente nao vier na resposta.
+
 DADOS DISPONIVEIS
 {contexto}
 """
@@ -44,8 +47,8 @@ TOOLS = [
     {
         "name": "resultado",
         "description": (
-            "Resultado de um periodo (venda, meta, atingimento, saldo, margem, perdas, cupons, ticket, comparativo "
-            "com o ano anterior) para a companhia toda, uma bandeira ou uma unidade, opcionalmente restrito a um "
+            "Resultado de um periodo (venda, meta, atingimento, saldo, margem, perdas, cupons, ticket, venda no "
+            "cartao proprio e comparativo com o ano anterior) para a companhia toda, uma bandeira ou uma unidade, opcionalmente restrito a um "
             "departamento ou grupo de departamentos."
         ),
         "input_schema": {

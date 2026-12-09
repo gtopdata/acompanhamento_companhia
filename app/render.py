@@ -37,10 +37,10 @@ def _ating_tom(valor):
 def cartao_proprio(p: Periodo) -> str:
     """Linha 'Cartao Proprio' do fim da pagina 1.
 
-    Ainda nao ha base com esses dados. Quando houver, calcular aqui (ex.: venda no cartao proprio do periodo `p`
-    e % sobre a venda total `p.total.venda`) e devolver o texto no formato 'R$ x | y%'.
+    Venda no cartao proprio do periodo (so o valor em R$, sem variacao %), vinda da coluna
+    'Venda Cartão Próprio' da base por loja.
     """
-    return "-"
+    return f"R$ {f.inteiro(p.total.cartao)}"
 
 
 def _rs(valor, sinal: bool = False) -> str:
@@ -178,23 +178,26 @@ def _cartoes_unidades(p: Periodo):
     return cartoes
 
 
+CART_TXT = "Cartão R$ = venda no cartão próprio; Repres. % = cartão ÷ venda da loja."
+
+
 def pagina_unidades(p: Periodo, data_ref: date, com_cupons: bool = True, subtitulo: str | None = None) -> dict:
     d = data_ref.strftime("%d/%m/%Y")
     cfg = {
         "dia": dict(titulo="Dia anterior | Unidades", acento="azul", sub=d,
                     meta="Meta R$", venda="Venda R$"),
         "mes": dict(titulo="Acumulado do mês | Unidades", acento="verde-agua", sub=f"01/{data_ref:%m} a {d}",
-                    meta="Meta acum. R$", venda="Venda acum. R$"),
+                    meta="Meta acum.", venda="Venda acum."),
         "ano": dict(titulo="Acumulado do ano | Unidades", acento="roxo", sub=f"01/01 a {d}",
-                    meta="Meta acum. R$", venda="Venda acum. R$"),
+                    meta="Meta acum.", venda="Venda acum."),
     }[p.nome]
 
     if p.nome == "dia":
-        colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Margem", "Dctos", "Ticket R$", "Perda R$", "Perda %"]
+        colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Cartão R$", "Repres. %", "Margem", "Dctos", "Ticket R$", "Perda R$", "Perda %"]
     elif p.nome == "mes":
-        colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Margem", "Desvio marg.", "vs. 2025", "Dctos", "Ticket R$", "Perda R$", "Perda %"]
+        colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Cartão R$", "Repres. %", "Margem", "Desvio marg.", "vs. 2025", "Dctos", "Ticket R$", "Perda R$", "Perda %"]
     else:
-        colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Margem", "vs. 2025", "Dctos", "Ticket R$", "Perda R$", "Perda %"]
+        colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Cartão R$", "Repres. %", "Margem", "vs. 2025", "Dctos", "Ticket R$", "Perda R$", "Perda %"]
 
     linhas = []
     por_bandeira: dict = {}
@@ -205,6 +208,8 @@ def pagina_unidades(p: Periodo, data_ref: date, com_cupons: bool = True, subtitu
             _c(f.inteiro(i.venda)),
             _c(f.percentual(i.atingimento), "b " + _ating_tom(i.atingimento)),
             _c(f.saldo(i.saldo), "b " + _sinal_tom(i.saldo)),
+            _c(f.inteiro(i.cartao)),
+            _c(f.percentual(i.cartao_pct)),
             _c(f.percentual(i.margem)),
         ]
         vs = _c(f.percentual(i.vs_ano_anterior, True), _sinal_tom(i.vs_ano_anterior))
@@ -223,7 +228,8 @@ def pagina_unidades(p: Periodo, data_ref: date, com_cupons: bool = True, subtitu
         sub = [
             _c(f.inteiro(i.meta)), _c(f.inteiro(i.venda)),
             _c(f.percentual(i.atingimento), "b " + _ating_tom(i.atingimento)),
-            _c(f.saldo(i.saldo), "b " + _sinal_tom(i.saldo)), _c(f.percentual(i.margem)),
+            _c(f.saldo(i.saldo), "b " + _sinal_tom(i.saldo)),
+            _c(f.inteiro(i.cartao)), _c(f.percentual(i.cartao_pct)), _c(f.percentual(i.margem)),
         ]
         vs_s = _c(f.percentual(i.vs_ano_anterior, True), _sinal_tom(i.vs_ano_anterior))
         tk_s, cp_s = _c(f.ticket(i.ticket)), _c(f.inteiro(i.cupons))
@@ -248,18 +254,19 @@ def pagina_unidades(p: Periodo, data_ref: date, com_cupons: bool = True, subtitu
         for cod, nome, _, cel in itens_b:
             linhas.append({"unidade": f"{cod} - {nome}", "grupo": False, "celulas": cel})
 
-    nota1 = "Subtotais em azul por bandeira (dimensão de unidades). Ordem fixa por código dentro de cada bandeira. Saldo = venda - meta do período."
+    nota1 = "Subtotais em azul por bandeira. Ordem fixa por código dentro de cada bandeira. Saldo = venda - meta do período. Cartão R$ = venda no cartão próprio; Repres. % = cartão ÷ venda da loja."
     nota2 = {
         "dia": "Meta zero: atingimento e saldo não calculados. Dctos = Cupons / Notas; ticket = venda ÷ Dctos.",
         "mes": 'Desvio de margem = margem realizada - meta de margem, em pontos percentuais. Dctos = Cupons / Notas; ticket = venda ÷ Dctos. "-" indica meta ou base não disponível.',
         "ano": "Atingimento anual calculado sobre a meta acumulada até a data de referência. Dctos = Cupons / Notas; ticket = venda ÷ Dctos.",
     }[p.nome]
 
-    if not com_cupons:  # relatorio do comprador: sem Dctos e Ticket
-        fora = {k for k, h in enumerate(colunas) if h in ("Dctos", "Ticket R$")}
+    if not com_cupons:  # relatorio por departamento: sem Dctos, Ticket e Cartao Proprio
+        fora = {k for k, h in enumerate(colunas) if h in ("Dctos", "Ticket R$", "Cartão R$", "Repres. %")}
         colunas = [h for k, h in enumerate(colunas) if k not in fora]
         for ln in linhas:
             ln["celulas"] = [c for k, c in enumerate(ln["celulas"]) if k not in fora]
+        nota1 = nota1.replace(" " + CART_TXT, "")
         nota2 = nota2.replace(" Dctos = Cupons / Notas; ticket = venda ÷ Dctos.", "")
 
     return {
