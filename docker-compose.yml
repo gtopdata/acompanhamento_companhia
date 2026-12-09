@@ -1,0 +1,29 @@
+# Servico de relatorios (o n8n chama este servico por HTTP).
+# Uso:  copie .env.exemplo para .env, ajuste os valores e rode:  docker compose up -d --build
+services:
+  relatorios:
+    build: .
+    container_name: relatorios
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TZ: America/Sao_Paulo
+      PLAYWRIGHT_CHANNEL: ""
+    volumes:
+      # pasta onde o coordenador disponibiliza os .parquet (somente leitura) - AJUSTE O CAMINHO
+      - /caminho/da/pasta/do/coordenador:/app/data/input:ro
+      # arquivos gerados e historico (precisa persistir entre execucoes)
+      - ./data/output:/app/data/output
+    # O n8n precisa enxergar este servico. Duas opcoes:
+    #  (a) mesma rede do n8n (recomendado): descomente 'networks' abaixo e use o nome da rede do seu n8n;
+    #      no n8n a URL fica http://relatorios:8000
+    #  (b) sem rede compartilhada: descomente 'ports' e use http://IP-DO-SERVIDOR:8000 (restrinja por firewall)
+    # networks:
+    #   - rede_do_n8n
+    # ports:
+    #   - "127.0.0.1:8000:8000"
+
+# networks:
+#   rede_do_n8n:
+#     external: true
+#     name: NOME_DA_REDE_DO_N8N   # descubra com: docker network ls

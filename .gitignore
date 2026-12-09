@@ -7,3 +7,6 @@ __pycache__
 *.html
 *.json
 *.png
+
+# workflow do n8n deve ir para o git
+!n8n/*.json

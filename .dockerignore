@@ -1,0 +1,11 @@
+.venv
+.git
+__pycache__
+*.pyc
+.env
+data
+docs
+n8n
+main.py
+*.bat
+scratch_*.py

@@ -37,7 +37,11 @@ sugerir mudar preco, suspender ou criar promocao, repor estoque, ajustar mix ou 
 use em itens. A meta da base e acumulada ate a data; projecoes de fechamento sao estimativas.
 - O saldo total inclui a venda de unidades sem meta; por isso difere da soma dos deficits das \
 unidades. Isso e esperado.
-- Sem historico (historico_proprio_disponivel_dias menor ou igual a 1), nao fale em tendencia por dias. \
+- A base NAO traz historico diario: so o dia anterior, o mes e o ano acumulados. O unico historico vem de fotos \
+que o sistema grava a cada execucao diaria (historico_proprio_disponivel_dias = dias de calendario \
+consecutivos com foto). Fale em "dias seguidos" apenas se dias_seguidos_abaixo_meta_no_dia for 2 ou mais E \
+nao passar de historico_proprio_disponivel_dias + 1; nunca invente sequencias nem tendencias por dias \
+fora disso. Com historico_proprio_disponivel_dias menor ou igual a 1, nao fale em tendencia por dias. \
 Se perda_disponivel for falso, nao comente perdas.
 - Nao comente cupons/fluxo versus o ano anterior (a base de 2025 nao e comparavel nesse ponto).
 

@@ -9,6 +9,7 @@ Uso:
     python gerar_relatorio.py --modelo unidade   # acompanhamento comercial por unidade (NPrinting): 1 PDF por loja + consolidado
     python gerar_relatorio.py --modelo todos     # diretoria + compradores + unidades
 Todo envio gerado e listado em data/output/manifesto.json (usado pelo n8n).
+EMAIL_TESTE=voce@empresa.com desvia todos os envios para esse(s) endereco(s) (primeiro envio).
 """
 import argparse
 import json
@@ -180,6 +181,35 @@ def gerar_unidades(df, df_dpto, data_ref) -> list[dict]:
     return itens
 
 
+def _corpo_padrao(item: dict) -> str:
+    """Corpo simples para envios sem e-mail proprio (relatorios por unidade e consolidado)."""
+    return (
+        '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#33415c;line-height:1.6">'
+        "<p>Bom dia.</p>"
+        f"<p>Segue em anexo: <b>{item['assunto']}</b>.</p>"
+        '<p style="color:#5f6f89;font-size:12px">Mensagem automática do Grupo GTOP / Gestão de Resultados.</p></div>'
+    )
+
+
+def _finalizar_manifesto(manifesto: list[dict]) -> list[dict]:
+    """Inclui o corpo do e-mail como texto e, se EMAIL_TESTE estiver definido, desvia todos os envios.
+
+    EMAIL_TESTE (um ou mais e-mails separados por virgula) serve para o primeiro envio: nada vai para
+    diretoria, gerentes ou compradores; os destinatarios reais ficam em `para_original`.
+    """
+    teste = [e.strip() for e in os.environ.get("EMAIL_TESTE", "").split(",") if e.strip()]
+    for item in manifesto:
+        arq = item.get("corpo_html")
+        item["corpo_html_texto"] = (
+            Path(arq).read_text(encoding="utf-8") if arq and Path(arq).exists() else _corpo_padrao(item)
+        )
+        if teste:
+            item["para_original"] = item["para"]
+            item["para"] = teste
+            item["assunto"] = "[TESTE] " + item["assunto"]
+    return manifesto
+
+
 def main():
     args = _argumentos()
     data_ref = (
@@ -200,6 +230,7 @@ def main():
     if args.modelo in ("unidade", "todos") and not args.ver_sinais:
         manifesto += gerar_unidades(df, df_dpto, data_ref)
     if manifesto:
+        manifesto = _finalizar_manifesto(manifesto)
         arq = config.OUTPUT_DIR / "manifesto.json"
         arq.write_text(
             json.dumps({"data_referencia": f"{data_ref:%Y-%m-%d}", "envios": manifesto}, ensure_ascii=False, indent=1),

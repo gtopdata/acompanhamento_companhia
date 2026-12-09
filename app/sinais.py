@@ -103,14 +103,32 @@ def salvar_briefing(arquivo: Path, data_ref: date, briefing: dict) -> None:
     arquivo.write_text(json.dumps(todos[-60:], ensure_ascii=False), encoding="utf-8")
 
 
-def _sequencia_abaixo_meta(cod: str, ating_hoje, snapshots: list[dict]) -> int | None:
-    """Quantos dias seguidos (incluindo hoje) a unidade ficou abaixo da meta no dia."""
+def _snapshots_consecutivos(snapshots: list[dict], data_ref: date) -> list[dict]:
+    """Fotos diarias em dias de calendario CONSECUTIVOS imediatamente antes de data_ref (mais recente primeiro).
+
+    A base nao guarda historico: ele vem das fotos que este script grava a cada execucao. Se houver
+    falha na sequencia (dia sem execucao), a contagem para ali; nao se pode afirmar nada alem disso.
+    """
+    saida, esperado = [], data_ref - timedelta(days=1)
+    for s in snapshots:  # do mais recente para o mais antigo
+        if date.fromisoformat(s["data"]) != esperado:
+            break
+        saida.append(s)
+        esperado -= timedelta(days=1)
+    return saida
+
+
+def _sequencia_abaixo_meta(cod: str, ating_hoje, snapshots: list[dict], data_ref: date) -> int | None:
+    """Quantos dias CONSECUTIVOS (incluindo hoje) a unidade ficou abaixo da meta no dia.
+
+    So conta dias de calendario seguidos com foto gravada; um buraco no historico encerra a contagem.
+    """
     if ating_hoje is None:
         return None
     if ating_hoje >= 1:
         return 0
     n = 1
-    for s in snapshots:  # do mais recente para o mais antigo
+    for s in _snapshots_consecutivos(snapshots, data_ref):
         a = s["unidades"].get(cod, {}).get("ating_dia")
         if a is None or a >= 1:
             break
@@ -267,7 +285,7 @@ def _lojas_novas_em_acompanhamento(rel, df_dpto, df_dia, data_ref, snapshots, ba
             "historico_do_dia_nos_briefings_anteriores": [
                 {"data": s["data"], "atingimento_dia": s["unidades"].get(cod, {}).get("ating_dia"),
                  "saldo_dia": s["unidades"].get(cod, {}).get("saldo_dia")}
-                for s in snapshots[:7] if cod in s.get("unidades", {})
+                for s in _snapshots_consecutivos(snapshots, data_ref)[:7] if cod in s.get("unidades", {})
             ],
             "venda_dia_a_dia_no_mes": _serie_diaria(df_dia, cod, data_ref),
         }
@@ -401,7 +419,7 @@ def coletar_sinais(
             "desvio_margem_mes_pp": None if i.desvio_margem is None else _r(i.desvio_margem * 100, 2),
             "impacto_margem_mes_rs": _r(i.desvio_margem * i.venda, 0) if i.desvio_margem is not None else None,
             "vs_ano_anterior_mes": _r(i.vs_ano_anterior),
-            "dias_seguidos_abaixo_meta_no_dia": _sequencia_abaixo_meta(cod, _r(d.atingimento), snapshots),
+            "dias_seguidos_abaixo_meta_no_dia": _sequencia_abaixo_meta(cod, _r(d.atingimento), snapshots, data_ref),
         })
 
     deficit_total = sum(x["saldo_mes"] for x in linhas if x["saldo_mes"] < 0)
@@ -476,7 +494,7 @@ def coletar_sinais(
             rel, df_dpto, df_dia, data_ref, snapshots, bandeira_de or {}
         ),
         "leituras_cruzadas": _insights_cruzados(rel, bandeira_de or {}, linhas),
-        "historico_proprio_disponivel_dias": len(snapshots),
+        "historico_proprio_disponivel_dias": len(_snapshots_consecutivos(snapshots, data_ref)),
         "perda_disponivel": any(
             (i.perda or 0) != 0 for p in rel.values() for _, _, i in p.unidades
         ),
@@ -514,6 +532,32 @@ def distorcoes(rel: dict[str, Periodo]) -> list[dict]:
                         "indicador": f"{i.vs_ano_anterior*100:+.1f}% vs. 2025 no mês".replace(".", ","),
                         "obs": "Variação atípica; confirmar se houve mudança na unidade."})
     return out[:6]
+
+
+def avisos_de_dados(rel: dict[str, Periodo], data_ref: date) -> list[str]:
+    """Avisos de dados CRITICOS (so aparecem quando ha problema real; caso contrario a lista vem vazia).
+
+    Hoje: (1) a base nao trouxe venda do dia para uma loja que tem meta no dia (provavel falha de carga);
+    (2) o total da companhia no dia esta zerado.
+    """
+    avisos = []
+    dia = rel["dia"]
+    if dia.total.venda <= 0:
+        avisos.append(
+            f"A base não trouxe venda em {data_ref:%d/%m/%Y} para a companhia. "
+            "Vale confirmar a carga dos dados com a TI antes de ler este relatório."
+        )
+        return avisos
+    sem_venda = [
+        f"{c} - {n}" for c, n, i in dia.unidades
+        if c not in NAO_LOJAS and i.meta > 0 and i.venda <= 0
+    ]
+    if sem_venda:
+        avisos.append(
+            f"A base não trouxe venda em {data_ref:%d/%m/%Y} para: {', '.join(sem_venda)}. "
+            "Vale confirmar a carga dos dados com a TI antes de ler o dia dessa(s) unidade(s)."
+        )
+    return avisos
 
 
 def _pct(v: float) -> str:

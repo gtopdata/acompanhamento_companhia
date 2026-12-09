@@ -4,7 +4,7 @@ from html import escape
 
 from app import formatters as f
 from app.metrics import Periodo
-from app.sinais import FAIXA_ATING_PLAUSIVEL, distorcoes
+from app.sinais import FAIXA_ATING_PLAUSIVEL, avisos_de_dados, distorcoes
 
 NAVY, MUTED, LINE, SOFT = "#08254f", "#5f6f89", "#dde4f0", "#f3f6fb"
 POS, NEG, AMBAR_TX = "#1a7a4c", "#b83a47", "#8a5a00"
@@ -87,22 +87,40 @@ def _resultados(rel: dict[str, Periodo], data_ref: date) -> str:
     )
 
 
-def _tabela_unidades(rel: dict[str, Periodo]) -> str:
+def _tabela_unidades(rel: dict[str, Periodo], diretoria: bool = False) -> str:
+    """Unidades mais distantes da meta de venda no mes (5 maiores deficits).
+
+    diretoria=True: formato enxuto (saldo, % da meta, vs. 2025). Padrao (comprador): com % do dia e margem.
+    """
     dia = {c: i for c, _, i in rel["dia"].unidades}
     pior = sorted((x for x in rel["mes"].unidades if x[2].tem_meta), key=lambda x: x[2].saldo)[:5]
     linhas = []
     for cod, nome, i in pior:
         desvio = None if i.desvio_margem is None else i.desvio_margem
-        linhas.append(
-            f"<tr>{_cell(escape(f'{cod} - {nome}'), '', 'left')}"
-            f"{_ating(i.atingimento)}"
-            f"{_sinal(i.saldo, f.moeda_compacta(i.saldo, True))}"
-            f"{_ating(dia[cod].atingimento)}"
-            f"{_sinal(i.vs_ano_anterior, f.percentual(i.vs_ano_anterior, True))}"
-            f"{_sinal(desvio, f.pontos_percentuais(desvio) if desvio is not None else '-')}</tr>"
+        if diretoria:
+            linhas.append(
+                f"<tr>{_cell(escape(f'{cod} - {nome}'), '', 'left')}"
+                f"{_sinal(i.saldo, f.moeda_compacta(i.saldo, True))}"
+                f"{_ating(i.atingimento)}"
+                f"{_sinal(i.vs_ano_anterior, f.percentual(i.vs_ano_anterior, True))}</tr>"
+            )
+        else:
+            linhas.append(
+                f"<tr>{_cell(escape(f'{cod} - {nome}'), '', 'left')}"
+                f"{_ating(i.atingimento)}"
+                f"{_sinal(i.saldo, f.moeda_compacta(i.saldo, True))}"
+                f"{_ating(dia[cod].atingimento)}"
+                f"{_sinal(i.vs_ano_anterior, f.percentual(i.vs_ano_anterior, True))}"
+                f"{_sinal(desvio, f.pontos_percentuais(desvio) if desvio is not None else '-')}</tr>"
+            )
+    if diretoria:
+        return _tabela(
+            "Unidades com maior distância da meta de venda no mês",
+            ["Unidade", "Saldo vs. meta (mês)", "% da meta (mês)", "vs. 2025 (mês)"],
+            linhas, w0="40%",
         )
     return _tabela(
-        "Unidades com maior distância da meta no mês",
+        "Unidades com maior distância da meta de venda no mês",
         ["Unidade", "% da meta (mês)", "Saldo vs. meta (mês)", "% da meta (dia)", "vs. 2025 (mês)", "Margem vs. meta"],
         linhas,
     )
@@ -117,19 +135,18 @@ def _tabela_departamentos(rel: dict[str, Periodo]) -> str:
     pior = sorted(itens, key=lambda x: x[2].saldo)[:5]
     linhas = []
     for _, nome, i in pior:
-        desvio = i.desvio_margem
         linhas.append(
             f"<tr>{_cell(escape(nome), '', 'left')}"
-            f"{_ating(i.atingimento)}"
             f"{_sinal(i.saldo, f.moeda_compacta(i.saldo, True))}"
-            f"{_sinal(i.vs_ano_anterior, f.percentual(i.vs_ano_anterior, True))}"
-            f"{_sinal(desvio, f.pontos_percentuais(desvio) if desvio is not None else '-')}</tr>"
+            f"{_ating(i.atingimento)}"
+            f"{_sinal(i.vs_ano_anterior, f.percentual(i.vs_ano_anterior, True))}</tr>"
         )
     return _tabela(
         "Departamentos com maior distância da meta no mês",
-        ["Departamento", "% da meta (mês)", "Saldo vs. meta (mês)", "vs. 2025 (mês)", "Margem vs. meta"],
+        ["Departamento", "Saldo vs. meta (mês)", "% da meta (mês)", "vs. 2025 (mês)"],
         linhas,
-        "Departamentos com meta possivelmente desalinhada ficam fora deste ranking e aparecem na tabela de dados a conferir.",
+        "Departamentos com meta possivelmente desalinhada ficam fora deste ranking.",
+        w0="40%",
     )
 
 
@@ -159,6 +176,19 @@ def _item(i: dict) -> str:
         f'<div style="font-size:12.5px;color:{NAVY};line-height:1.5;margin-top:3px">'
         f'<b>Para validar:</b> {escape(i["verificar"])}</div>'
         f"</div>"
+    )
+
+
+def _avisos(avisos: list[str]) -> str:
+    """Avisos importantes de validacao dos dados, em texto corrido (a tabela 'Dados a conferir' foi removida)."""
+    if not avisos:
+        return ""
+    itens = "".join(f'<li style="margin:3px 0">{escape(a)}</li>' for a in avisos)
+    return (
+        f'<div style="margin-top:16px;border:1px solid {LINE};border-left:4px solid #c77d0a;border-radius:8px;'
+        f'background:#fff;padding:10px 14px">'
+        f'<div style="font-size:11px;font-weight:700;color:{AMBAR_TX};letter-spacing:.4px">AVISOS SOBRE OS DADOS</div>'
+        f'<ul style="margin:5px 0 0;padding-left:18px;font-size:12.5px;color:#33415c;line-height:1.5">{itens}</ul></div>'
     )
 
 
@@ -217,21 +247,20 @@ def montar_email(
             f'{escape(briefing["destaque_positivo"])}</div>'
             if briefing.get("destaque_positivo") else ""
         )
-        texto_resumo = resumo + _loja_nova(briefing.get("loja_nova"))
+        texto_resumo = resumo + _loja_nova(briefing.get("loja_nova")) + _avisos(avisos_de_dados(rel, data_ref))
         texto_itens = itens + _descobertas(briefing.get("descobertas")) + destaque
     else:
         texto_itens = ""
         texto_resumo = (
             f'<div style="font-size:12.5px;color:{MUTED};margin-top:16px">'
             f"A leitura automática não ficou disponível hoje; seguem as tabelas e o relatório em anexo.</div>"
-        )
+        ) + _avisos(avisos_de_dados(rel, data_ref))
 
     corpo = f"""{texto_resumo}
 {_resultados(rel, data_ref)}
 {texto_itens}
-{_tabela_unidades(rel)}
-{_tabela_departamentos(rel)}
-{_tabela_distorcoes(rel)}"""
+{_tabela_unidades(rel, diretoria=True)}
+{_tabela_departamentos(rel)}"""
     rodape = (
         "O relatório completo (unidades e departamentos) segue em anexo em PDF. A leitura acima foi gerada "
         "por IA a partir dos dados do relatório; as possíveis leituras são hipóteses a validar com as áreas responsáveis."

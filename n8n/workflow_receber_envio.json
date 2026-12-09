@@ -1,0 +1,109 @@
+{
+  "name": "Receber e enviar relatório (webhook)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "receber-relatorio",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "receber-relatorio-gtop"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "c2000000-0000-4000-8000-000000000001",
+              "leftValue": "={{ $json.headers['x-token'] }}",
+              "rightValue": "TROQUE_PELO_TOKEN",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000002",
+      "name": "Token correto?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [240, 0]
+    },
+    {
+      "parameters": {
+        "fromEmail": "relatorios@SEUDOMINIO.com.br",
+        "toEmail": "={{ $('Webhook').item.json.body.para }}",
+        "subject": "={{ $('Webhook').item.json.body.assunto }}",
+        "emailFormat": "html",
+        "html": "={{ $('Webhook').item.json.body.corpo_html_texto }}",
+        "options": { "attachments": "anexo" }
+      },
+      "id": "b2000000-0000-4000-8000-000000000003",
+      "name": "Enviar e-mail",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [480, -80],
+      "credentials": {}
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true } }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "b2000000-0000-4000-8000-000000000004",
+      "name": "Responder OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [720, -80]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"erro\": \"token invalido\" } }}",
+        "options": { "responseCode": 401 }
+      },
+      "id": "b2000000-0000-4000-8000-000000000005",
+      "name": "Responder 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [480, 120]
+    },
+    {
+      "parameters": {
+        "content": "## Antes de ativar\n1. Troque `TROQUE_PELO_TOKEN` no nó 'Token correto?' por uma senha sua (a mesma vai em N8N_WEBHOOK_TOKEN no .env do projeto).\n2. No nó 'Enviar e-mail', escolha a credencial SMTP que já existe no n8n e ajuste o remetente.\n3. Ative o workflow e use a URL de PRODUÇÃO do webhook em N8N_WEBHOOK_URL.",
+        "height": 200,
+        "width": 420
+      },
+      "id": "b2000000-0000-4000-8000-000000000006",
+      "name": "Instruções",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [0, -280]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Token correto?", "type": "main", "index": 0 }]]
+    },
+    "Token correto?": {
+      "main": [
+        [{ "node": "Enviar e-mail", "type": "main", "index": 0 }],
+        [{ "node": "Responder 401", "type": "main", "index": 0 }]
+      ]
+    },
+    "Enviar e-mail": {
+      "main": [[{ "node": "Responder OK", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false
+}

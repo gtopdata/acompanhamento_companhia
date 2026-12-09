@@ -144,7 +144,7 @@ Instalação das dependências: `.venv\Scripts\python.exe -m pip install -r requ
 ## Pendências
 
 - **Meta total do mês e do ano:** a base traz meta futura (`FlagDiaRealizado = 0`) só no ano; o relatório usa a meta proporcional até a data.
-- **Produção:** Dockerfile, leitura automática da pasta do coordenador e fluxo no n8n (agendamento e envio do e-mail com o PDF).
+- **Produção:** Dockerfile, serviço HTTP (`servidor.py`) e workflow do n8n prontos (ver `n8n/COMO_USAR.md`); falta validar o build no servidor e o primeiro envio.
 
 ## Briefing da IA: loja nova e descobertas
 
@@ -153,3 +153,10 @@ O e-mail da diretoria traz, além do resumo e dos pontos de atenção:
 - **O que os números revelam:** até 2 leituras cruzadas (ex.: quanto as lojas novas contribuem para o crescimento, contraste entre bandeiras, cartão próprio, venda acima da meta com margem abaixo).
 
 Os números dessas leituras são calculados em `app/sinais.py`; a IA só interpreta. Regras e tom: `app/briefing.py`.
+
+
+## Produção (Docker + n8n)
+
+- `Dockerfile` e `docker-compose.yml`: sobem o serviço `servidor.py` (FastAPI) que gera os relatórios e devolve o manifesto de envios.
+- `n8n/workflow_relatorios_gtop.json`: workflow para importar no n8n (agenda, gera, baixa o PDF e envia o e-mail).
+- Passo a passo e primeiro envio seguro (`EMAIL_TESTE`): `n8n/COMO_USAR.md`. Variáveis: `.env.exemplo`.
