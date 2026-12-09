@@ -21,7 +21,7 @@ No terminal, dentro da pasta do projeto:
 | `gerar_relatorio.py --modelo departamento` | Um PDF (4 páginas) + corpo de e-mail para **cada departamento** do cadastro (sem IA) |
 | `gerar_relatorio.py --modelo departamento --departamento bebidas` | Só o departamento Bebidas (nome ou código) |
 | `gerar_relatorio.py --modelo todos` | Diretoria + departamentos + unidades |
-| `gerar_relatorio.py --modelo unidade` | Acompanhamento comercial por unidade (replica do NPrinting): consolidado de 32 páginas + 1 PDF por loja |
+| `gerar_relatorio.py --modelo unidade` | Acompanhamento comercial por unidade (replica do NPrinting): consolidado de 33 páginas + 1 PDF por loja |
 | `--cadastro caminho.json` | Usa outro cadastro de envio por departamento (padrão `data/input/departamentos.json`) |
 
 > Com a IA ativa, cada execução gasta alguns centavos. Para mexer só no layout, use `--sem-ia`.
@@ -59,7 +59,7 @@ Cadastro de envio em `data/input/departamentos.json` (vários e-mails por depart
 
 ## Acompanhamento comercial por unidade (replica do NPrinting)
 
-Uma página por unidade (31) mais uma de total, no layout do relatório NPrinting: VENDA DIA / VENDA ACUMULADA
+Uma página por unidade (32) mais uma de total, no layout do relatório NPrinting: VENDA DIA / VENDA ACUMULADA
 (dia a dia do mês), acompanhamento de venda, margem e quebras por departamento (dia e acumulado do mês),
 meta do mês, cupons/ticket e indicadores. Saída em `data/output/unidades/`: `acompanhamento_comercial_AAAAMMDD.pdf`
 (consolidado, para o presidente — variável `EMAIL_PRESIDENTE`) e `<unidade>_AAAAMMDD.pdf` (um por loja).

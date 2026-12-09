@@ -37,16 +37,13 @@ def saldo(valor: float) -> str:
 
 
 def moeda_compacta(valor: float, mostrar_mais: bool = False) -> str:
-    '''R$ 2,14 mi | R$ 15,8 mil | -R$ 3,47 mi'''
+    '''Valor em R$ inteiro, SEM abreviacao (regra do relatorio): R$ 2.135.255 | -R$ 129.388 | +R$ 512.
+
+    O nome foi mantido por compatibilidade; nao abrevia mais em "mi"/"mil".
+    '''
     if vazio(valor):
         return "-"
-    s = _sinal(valor, mostrar_mais)
-    a = abs(valor)
-    if a >= 1_000_000:
-        return f"{s}R$ {_br(a / 1_000_000)} mi"
-    if a >= 1_000:
-        return f"{s}R$ {_br(a / 1_000, 1)} mil"
-    return f"{s}R$ {_br(a, 0)}"
+    return f"{_sinal(round(valor), mostrar_mais)}R$ {_br(round(abs(valor)), 0)}"
 
 
 def percentual(valor: float, mostrar_mais: bool = False) -> str:

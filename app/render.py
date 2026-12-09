@@ -1,7 +1,7 @@
 """monta o contexto das paginas e gera o PDF (Jinja2 + Chromium via Playwright)"""
 import base64
 import os
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -9,7 +9,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from app import config
 from app import formatters as f
 from app.metrics import Indicadores, Periodo, _somar
-from app.unidades import ORDEM_BANDEIRAS, bandeiras_por_unidade
+from app.unidades import NAO_LOJAS, ORDEM_BANDEIRAS, bandeiras_por_unidade
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 MESES = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"]
@@ -34,6 +34,14 @@ def _ating_tom(valor):
 
 
 # ---------------------------------------------------------------- pagina 1
+def _saldo_rs(valor) -> str:
+    """+R$ 509.014 / -R$ 1.489.881 (inteiro, sem centavos e sem abreviacao)"""
+    if valor is None:
+        return "-"
+    s = "-" if round(valor) < 0 else "+"
+    return f"{s}R$ {f.inteiro(abs(valor))}"
+
+
 def cartao_proprio(p: Periodo) -> str:
     """Linha 'Cartao Proprio' do fim da pagina 1.
 
@@ -99,7 +107,7 @@ def _cartao_resumo(titulo, datas, classe, p: Periodo, com_cupons: bool = True):
         "meta": f"R$ {f.inteiro(t.meta)}",
         "ating": f.percentual(t.atingimento),
         "ating_tom": _ating_tom(t.atingimento),
-        "saldo": f.moeda_compacta(t.saldo, mostrar_mais=True),
+        "saldo": _saldo_rs(t.saldo),
         "saldo_tom": _sinal_tom(t.saldo),
         "margem": f.percentual(t.margem),
         "cupons": f.inteiro(t.cupons) if t.cupons else "-",
@@ -147,8 +155,18 @@ def pagina_resumo(rel, data_ref: date, com_departamentos: bool, com_cupons: bool
     }
 
 
-def _perdas(i: Indicadores):
-    return [_c(f.inteiro(i.perda)), _c(f.percentual(i.perda_pct))]
+def _perdas(i: Indicadores, destaque: str = ""):
+    return [_c(f.inteiro(i.perda)), _c(f.percentual(i.perda_pct), destaque)]
+
+
+def _tres_extremos(itens: list[tuple[str, float]], maior_e_melhor: bool) -> dict[str, str]:
+    """{codigo: 'dst-pos' | 'dst-neg'} para os 3 melhores e os 3 piores (sem repetir quando ha poucas lojas)."""
+    validos = [(c, v) for c, v in itens if v is not None]
+    validos.sort(key=lambda x: x[1], reverse=maior_e_melhor)  # melhores primeiro
+    n = min(3, len(validos) // 2)
+    saida = {c: "dst-pos" for c, _ in validos[:n]}
+    saida.update({c: "dst-neg" for c, _ in validos[len(validos) - n:]} if n else {})
+    return saida
 
 
 # --------------------------------------------------------- paginas de unidades
@@ -202,6 +220,14 @@ def pagina_unidades(p: Periodo, data_ref: date, com_cupons: bool = True, subtitu
     linhas = []
     por_bandeira: dict = {}
     bandeira_de = bandeiras_por_unidade(config.INPUT_DIR / "dim_unidade.parquet")
+
+    # Destaques (3 melhores / 3 piores lojas; CDs e unidades fora de "loja" nao entram)
+    lojas = [(cod, i) for cod, _, i in p.unidades if cod not in NAO_LOJAS and i.venda > 0]
+    dst_cartao = _tres_extremos([(c, i.cartao_pct) for c, i in lojas], True) if com_cupons else {}
+    mes_fechado = (data_ref + timedelta(days=1)).day == 1  # envio no dia 1 = ref e o ultimo dia do mes (d-1)
+    perda_ativa = p.nome == "ano" or (p.nome == "mes" and mes_fechado)  # nunca no dia
+    dst_perda = _tres_extremos([(c, i.perda_pct) for c, i in lojas], False) if perda_ativa else {}
+
     for cod, nome, i in p.unidades:
         base = [
             _c(f.inteiro(i.meta)),
@@ -209,7 +235,7 @@ def pagina_unidades(p: Periodo, data_ref: date, com_cupons: bool = True, subtitu
             _c(f.percentual(i.atingimento), "b " + _ating_tom(i.atingimento)),
             _c(f.saldo(i.saldo), "b " + _sinal_tom(i.saldo)),
             _c(f.inteiro(i.cartao)),
-            _c(f.percentual(i.cartao_pct)),
+            _c(f.percentual(i.cartao_pct), dst_cartao.get(cod, "")),
             _c(f.percentual(i.margem)),
         ]
         vs = _c(f.percentual(i.vs_ano_anterior, True), _sinal_tom(i.vs_ano_anterior))
@@ -221,7 +247,7 @@ def pagina_unidades(p: Periodo, data_ref: date, com_cupons: bool = True, subtitu
             extra = [_c(f.pontos_percentuais(i.desvio_margem), _sinal_tom(i.desvio_margem)), vs, cupons, tk]
         else:
             extra = [vs, cupons, tk]
-        celulas_un = base + extra + _perdas(i)
+        celulas_un = base + extra + _perdas(i, dst_perda.get(cod, ""))
         por_bandeira.setdefault(bandeira_de.get(cod), []).append((cod, nome, i, celulas_un))
 
     def _celulas_subtotal(i: Indicadores) -> list:
@@ -261,6 +287,13 @@ def pagina_unidades(p: Periodo, data_ref: date, com_cupons: bool = True, subtitu
         "ano": "Atingimento anual calculado sobre a meta acumulada até a data de referência. Dctos = Cupons / Notas; ticket = venda ÷ Dctos.",
     }[p.nome]
 
+    partes = []
+    if com_cupons:
+        partes.append("Repres. %: verde = 3 maiores, vermelho = 3 menores")
+    if perda_ativa:
+        partes.append("Perda %: verde = 3 menores, vermelho = 3 maiores")
+    legenda = ("Destaques entre as lojas (CDs fora): " + "; ".join(partes) + ".") if partes else ""
+
     if not com_cupons:  # relatorio por departamento: sem Dctos, Ticket e Cartao Proprio
         fora = {k for k, h in enumerate(colunas) if h in ("Dctos", "Ticket R$", "Cartão R$", "Repres. %")}
         colunas = [h for k, h in enumerate(colunas) if k not in fora]
@@ -279,7 +312,7 @@ def pagina_unidades(p: Periodo, data_ref: date, com_cupons: bool = True, subtitu
         "cartoes": _cartoes_unidades(p),
         "colunas": colunas,
         "linhas": linhas,
-        "notas": [nota1, nota2],
+        "notas": [n for n in (nota1, legenda, nota2) if n],
     }
 
 
@@ -302,7 +335,7 @@ def pagina_departamentos(p: Periodo, data_ref: date) -> dict:
                     colunas=["Meta do dia R$", "Venda do dia R$", "Atingimento", "Saldo R$", "Margem do dia", "Perda R$", "Perda %"],
                     nota2="Comparação diária com 2025 e meta de margem diária não são exibidas neste recorte."),
         "mes": dict(titulo="Acumulado do mês | Departamentos", acento="verde-agua", sub=f"01/{data_ref:%m} a {d}",
-                    colunas=["Meta acum. R$", "Venda acum. R$", "Ating.", "Saldo R$", "Margem", "Desvio marg.", "vs. 2025", "Dctos", "Ticket R$", "Perda R$", "Perda %"],
+                    colunas=["Meta acum. R$", "Venda acum. R$", "Ating.", "Saldo R$", "Margem", "Desvio marg.", "vs. 2025", "Perda R$", "Perda %"],
                     nota2="Desvio de margem em pontos percentuais. Comparativos com 2025 calculados sobre o mesmo período do ano anterior."),
         "ano": dict(titulo="Acumulado do ano | Departamentos", acento="roxo", sub=f"01/01 a {d}",
                     colunas=["Meta acum. R$", "Venda acum. R$", "Ating.", "Saldo R$", "Margem", "vs. 2025", "Perda R$", "Perda %"],
