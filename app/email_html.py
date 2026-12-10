@@ -287,6 +287,7 @@ def _moldura(d: str, subtitulo: str, corpo: str, rodape: str, logo_uri: str | No
 {corpo}
 <div style="margin-top:22px;padding-top:12px;border-top:1px solid {LINE};font-size:11px;color:{MUTED};line-height:1.5">
 {rodape}</div>
+<div style="margin-top:8px;font-size:11px;color:#9aa4b5;font-style:italic">Esse e-mail foi gerado pela IA GTOP.</div>
 </td></tr></table></td></tr></table></body></html>"""
 
 

@@ -4,6 +4,7 @@ Uso:
     python gerar_relatorio.py                    # diretoria, data de referencia = ontem
     python gerar_relatorio.py --data 26/11/2026
     python gerar_relatorio.py --sem-ia           # diretoria sem briefing
+    python gerar_relatorio.py --reusar-ia        # diretoria reaproveitando o texto da IA ja salvo (sem custo)
     python gerar_relatorio.py --ver-sinais       # mostra os sinais enviados a IA e nao chama a API
     python gerar_relatorio.py --modelo departamento # um PDF + e-mail por departamento (data/input/departamentos.json)
     python gerar_relatorio.py --modelo unidade   # acompanhamento comercial por unidade (NPrinting): 1 PDF por loja + consolidado
@@ -32,6 +33,8 @@ def _argumentos():
                     help="Só este departamento (nome ou código). Padrão: todos do cadastro.")
     ap.add_argument("--cadastro", help="Cadastro de envio por departamento (padrão: data/input/departamentos.json).")
     ap.add_argument("--sem-ia", action="store_true", help="Não gera o briefing de IA (diretoria)")
+    ap.add_argument("--reusar-ia", action="store_true",
+                    help="Reaproveita o texto da IA já salvo (briefing_AAAAMMDD.json) sem chamar a API: custo zero")
     ap.add_argument("--ver-sinais", action="store_true",
                     help="Imprime os sinais da diretoria e encerra, sem chamar a API")
     return ap.parse_args()
@@ -71,8 +74,18 @@ def gerar_diretoria(df, df_dpto, data_ref, args) -> dict | None:
     pdf = render.gerar_pdf(html, config.OUTPUT_DIR / f"gestao_{data_ref:%Y%m%d}.pdf")
     print(f"PDF gerado: {pdf}")
 
-    resultado = None if args.sem_ia else briefing.gerar_briefing(s)
-    if resultado:
+    reaproveitado = False
+    if args.reusar_ia and not args.sem_ia:
+        arq_ia = config.OUTPUT_DIR / f"briefing_{data_ref:%Y%m%d}.json"
+        if arq_ia.exists():
+            resultado, reaproveitado = json.loads(arq_ia.read_text(encoding="utf-8")), True
+            print(f"Texto da IA reaproveitado de {arq_ia.name} (nenhuma chamada à API).")
+        else:
+            print(f"Não há {arq_ia.name} para reaproveitar; o e-mail sai sem o texto da IA.")
+            resultado = None
+    else:
+        resultado = None if args.sem_ia else briefing.gerar_briefing(s)
+    if resultado and not reaproveitado:
         sinais.salvar_briefing(arq_briefings, data_ref, resultado)
         (config.OUTPUT_DIR / f"briefing_{data_ref:%Y%m%d}.json").write_text(
             json.dumps(resultado, ensure_ascii=False, indent=1), encoding="utf-8"

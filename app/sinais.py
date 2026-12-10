@@ -249,7 +249,9 @@ def _lojas_novas_em_acompanhamento(rel, df_dpto, df_dia, data_ref, snapshots, ba
                    and c not in mes.lojas_novas and ii.venda]
         media_diaria = i.venda / dias_aberta if dias_aberta else None
         medias_pares = [ii.venda / dias_dec for ii in pares]
-        ranking = 1 + sum(1 for m in medias_pares if media_diaria is not None and m > media_diaria)
+        # posicao entre TODAS as lojas do grupo com venda (inclui outras lojas novas; CDs ficam de fora)
+        todas = [ii for c, (n, ii) in un_mes.items() if c != cod and c not in NAO_LOJAS and ii.venda]
+        ranking = 1 + sum(1 for ii in todas if media_diaria is not None and ii.venda / dias_dec > media_diaria)
         media_b = (sum(medias_pares_b := [ii.venda / dias_dec for ii in pares_b]) / len(pares_b)) if pares_b else None
         d = un_dia[cod]
         item = {
@@ -264,7 +266,7 @@ def _lojas_novas_em_acompanhamento(rel, df_dpto, df_dia, data_ref, snapshots, ba
             "saldo_vs_meta": _r(i.saldo, 0) if i.tem_meta else None,
             "venda_media_diaria_desde_a_abertura": _r(media_diaria, 0),
             "venda_media_diaria_media_das_lojas_da_bandeira": _r(media_b, 0),
-            "posicao_na_venda_media_diaria_entre_lojas": f"{ranking}a de {len(pares) + 1}",
+            "posicao_na_venda_media_diaria_entre_lojas": f"{ranking}a de {len(todas) + 1}",
             "dia_anterior": {
                 "data": data_ref.isoformat(),
                 "venda": _r(d.venda, 0),
