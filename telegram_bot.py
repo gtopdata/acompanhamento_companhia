@@ -10,10 +10,12 @@ Seguranca: quem nao estiver na lista recebe apenas o proprio ID (para pedir libe
 O bot usa conexao de saida (long polling): nao precisa abrir porta nem ter IP publico.
 """
 import dataclasses
+import json
 import os
 import re
 import sys
 import time
+from pathlib import Path
 
 import anthropic
 import requests
@@ -47,7 +49,7 @@ AJUDA = (
     "- Quanto a Rede Top vendeu ontem?\n"
     "- Quais as 5 unidades mais abaixo da meta no mês?\n"
     "- Como está a margem da loja 022?\n\n"
-    "Comandos: /nova (limpa a conversa) · /meuid · /ajuda\n"
+    "Comandos: /relatorio (PDF do dia) · /nova (limpa a conversa) · /meuid · /ajuda\n"
     "Os números vêm da base oficial de gestão (dia anterior, mês e ano). Respostas geradas por IA."
 )
 
@@ -65,6 +67,28 @@ def _enviar(chat_id, texto: str) -> None:
     texto = limpar(texto)
     for i in range(0, len(texto), 3900):  # limite do Telegram: 4096
         _api("sendMessage", chat_id=chat_id, text=texto[i:i + 3900])
+
+
+def pdf_diretoria():
+    """(caminho, data_referencia) do PDF da diretoria do ultimo manifesto gerado, ou (None, None)."""
+    arq = config.OUTPUT_DIR / "manifesto.json"
+    if not arq.exists():
+        return None, None
+    m = json.loads(arq.read_text(encoding="utf-8"))
+    for e in m.get("envios", []):
+        if e.get("modelo") == "diretoria" and e.get("anexos"):
+            p = Path(e["anexos"][0])
+            return (p if p.exists() else None), m.get("data_referencia")
+    return None, None
+
+
+def enviar_pdf(chat_id, caminho: Path, legenda: str = "") -> None:
+    with open(caminho, "rb") as fh:
+        r = requests.post(
+            f"{API}/sendDocument", data={"chat_id": chat_id, "caption": legenda},
+            files={"document": (caminho.name, fh, "application/pdf")}, timeout=120,
+        )
+    r.raise_for_status()
 
 
 def limpar(texto: str) -> str:
@@ -103,6 +127,16 @@ def _tratar(msg: dict) -> None:
         return
     if comando in ("/start", "/ajuda", "/help"):
         _enviar(chat_id, AJUDA)
+        return
+    if comando in ("/relatorio", "/pdf"):
+        pdf, ref = pdf_diretoria()
+        if pdf is None:
+            _enviar(chat_id, "Ainda não há relatório gerado.")
+            return
+        _api("sendChatAction", chat_id=chat_id, action="upload_document")
+        d = "/".join(reversed(ref.split("-"))) if ref else ""
+        enviar_pdf(chat_id, pdf, f"Gestão de resultados - {d}")
+        print(f"[pdf] id={uid} {pdf.name}")
         return
     if comando == "/nova":
         _historico.pop(uid, None)
