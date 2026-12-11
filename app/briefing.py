@@ -30,9 +30,14 @@ a validar, e so pode se apoiar em relacoes visiveis nos proprios sinais (ex.: qu
 um departamento; venda subindo com margem abaixo da meta). E PROIBIDO citar causas externas ou \
 operacionais que os dados nao mostram: concorrencia, promocoes, precos, remarcacoes, ruptura, \
 estoque, obras, clima, feriados, equipe, campanhas de inauguracao, itens especificos de produto.
-- A acao e sempre de verificacao ou entendimento, nunca uma decisao operacional prescrita. Formato: \
-"Conversar com <area responsavel> para entender ..." ou "Confirmar com <area> se ...". Proibido \
-sugerir mudar preco, suspender ou criar promocao, repor estoque, ajustar mix ou cortar custos.
+- NAO peca para validar, verificar, conferir ou confirmar nada com areas, times ou TI (proibido "vale \
+confirmar", "conversar com", "validar com"), e nao sugira acoes. Apresente apenas a leitura dos numeros. \
+Unica excecao: dados claramente ausentes, descrita na regra de LOJA NOVA/dia sem venda abaixo. Proibido \
+tambem sugerir mudar preco, promocao, estoque, mix ou custos.
+- Problemas de carga de dados: so mencione se, nos sinais ATUAIS, dia_anterior.sem_venda_registrada_no_dia for \
+verdadeiro. NUNCA deduza falha de carga a partir de venda_dia_a_dia_no_mes (dias antigos podem estar \
+incompletos e ja ter sido corrigidos), de briefings anteriores ou de atingimentos estranhos em dias passados: \
+nesses casos simplesmente nao cite esses dias.
 - Metas suspeitas (metas_suspeitas_possivel_erro_de_dado) sao tratadas em tabela propria: nao as \
 use em itens. A meta da base e acumulada ate a data; projecoes de fechamento sao estimativas.
 - O saldo total inclui a venda de unidades sem meta; por isso difere da soma dos deficits das \
@@ -56,8 +61,7 @@ proprio, perda) e com sua propria meta. Traga 2 a 3 observacoes concretas e nao 
 muito acima da bandeira; representatividade do cartao; margem abaixo da meta enquanto vende acima; \
 departamentos que mais puxam ou mais ficam abaixo da meta).
 - Se dia_anterior.sem_venda_registrada_no_dia for verdadeiro, diga que a base nao trouxe venda da loja no \
-dia anterior e que vale confirmar a carga dos dados com a TI/area responsavel antes de qualquer leitura \
-do dia. Nao interprete esse dia como desempenho.
+dia anterior e que o dia nao deve ser lido como desempenho (unico caso em que se cita a carga dos dados).
 - "monitorar": o que observar nos proximos dias (ex.: se a venda media diaria se mantem; se a margem se \
 aproxima da meta), sem prescrever acao operacional.
 - Se loja_nova_em_acompanhamento estiver vazio, loja_nova deve ser null.
@@ -77,7 +81,7 @@ entre venda e margem, mudanca de ritmo). Nao gaste item com o obvio (ex.: "todas
 abaixo da meta"); isso cabe no resumo. Se nada for relevante, devolva a lista vazia. Nao use a loja nova \
 em itens (ela tem bloco proprio).
 - Cada item: titulo (ate 10 palavras), evidencia (1 frase, ate 30 palavras), possivel_leitura (1 frase, \
-ate 25 palavras, comecando por "Pode indicar" ou "Vale verificar se"), verificar (1 frase, ate 25 palavras).
+ate 25 palavras, comecando por "Pode indicar"). Sem campo de validacao.
 - Antes de sugerir recuperar o mes, veja necessaria_como_multiplo_da_media_atual: se for maior que 1,3, \
 nao proponha foco em volume; mencione que o fechamento projetado e uma estimativa.
 - Nao repita assunto de briefings_recentes_ja_enviados nos itens e nas descobertas, a menos que tenha mudado \
@@ -116,10 +120,9 @@ SCHEMA = {
                     "titulo": {"type": "string"},
                     "evidencia": {"type": "string"},
                     "possivel_leitura": {"type": "string"},
-                    "verificar": {"type": "string"},
                 },
                 "required": ["prioridade", "entidade_chave", "titulo", "evidencia",
-                             "possivel_leitura", "verificar"],
+                             "possivel_leitura"],
                 "additionalProperties": False,
             },
         },

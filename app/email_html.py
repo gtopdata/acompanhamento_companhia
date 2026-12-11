@@ -77,13 +77,15 @@ def _resultados(rel: dict[str, Periodo], data_ref: date) -> str:
             f"{_sinal(t.vs_ano_anterior, f.percentual(t.vs_ano_anterior, True))}"
             f"{_sinal(m.vs_ano_anterior, f.percentual(m.vs_ano_anterior, True))}</tr>"
         )
+    mes = rel["mes"]
+    novas = ", ".join(
+        f"{c} - {n}" for c, n, i in mes.unidades if c in mes.lojas_novas and (i.venda or i.meta)
+    )
     return _tabela(
         "Resultado do período",
         ["Período", "Vendas", "Meta até a data", "% da meta", "vs. 2025 (todas as lojas)", "vs. 2025 (mesmas lojas)"],
         linhas,
-        "% da meta = vendas realizadas ÷ meta acumulada até a data. "
-        "vs. 2025 = crescimento sobre o mesmo período do ano anterior; "
-        "&ldquo;mesmas lojas&rdquo; exclui lojas novas. O comparativo do dia não está disponível.",
+        f"Mesmas lojas: exclui lojas novas ({escape(novas) if novas else 'nenhuma'}).",
     )
 
 
@@ -173,8 +175,6 @@ def _item(i: dict) -> str:
         f'<div style="font-size:12.5px;color:#33415c;line-height:1.5;margin-top:5px">{escape(i["evidencia"])}</div>'
         f'<div style="font-size:12.5px;color:{MUTED};line-height:1.5;margin-top:3px">'
         f'<b>Possível leitura:</b> {escape(i["possivel_leitura"])}</div>'
-        f'<div style="font-size:12.5px;color:{NAVY};line-height:1.5;margin-top:3px">'
-        f'<b>Para validar:</b> {escape(i["verificar"])}</div>'
         f"</div>"
     )
 
@@ -263,7 +263,7 @@ def montar_email(
 {_tabela_departamentos(rel)}"""
     rodape = (
         "O relatório completo (unidades e departamentos) segue em anexo em PDF. A leitura acima foi gerada "
-        "por IA a partir dos dados do relatório; as possíveis leituras são hipóteses a validar com as áreas responsáveis."
+        "por IA a partir dos dados do relatório; as possíveis leituras são hipóteses, não conclusões."
     )
     return _moldura(d, "", corpo, rodape, logo_uri)
 
