@@ -9,7 +9,7 @@ WORKDIR /app
 
 # fontes (o PDF usa Noto Sans), fuso horario e curl para o healthcheck
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends fonts-noto-core tzdata curl \
+    && apt-get install -y --no-install-recommends fonts-noto-core tzdata curl libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
