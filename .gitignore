@@ -10,3 +10,6 @@ __pycache__
 
 # workflow do n8n deve ir para o git
 !n8n/*.json
+
+# modelo HTML do relatorio (necessario em producao)
+!app/templates/*.html

@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Gestão do dia, mês e ano - {{ data_ref }}</title>
+<style>
+  @page { size: {{ page_w }}px {{ page_h }}px; margin: 0; }
+  :root {
+    --navy: #08254f; --bg: #f3f6fb; --ink: #0e2a52; --muted: #5f6f89;
+    --line: #dde4f0; --soft: #e8eefb;
+    --azul: #2b6bff; --verde-agua: #137c8b; --roxo: #7052b3;
+    --pos: #1a7a4c; --neg: #b83a47;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); }
+  body { font-family: "Noto Sans", "Segoe UI", Arial, sans-serif; color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+  .page { position: relative; width: {{ page_w }}px; height: {{ page_h }}px; background: var(--bg); overflow: hidden; page-break-after: always; break-after: page; }
+  .page:last-child { page-break-after: auto; break-after: auto; }
+
+  /* cabecalho */
+  .header { height: 125px; background: var(--navy); position: relative; color: #fff; }
+  .header .bar { position: absolute; left: 50px; top: 32px; width: 4px; height: 62px; background: var(--azul); }
+  .header.verde-agua .bar { background: var(--verde-agua); }
+  .header.roxo .bar { background: var(--roxo); }
+  .header .brand { position: absolute; left: 72px; top: 23px; font-size: 13px; font-weight: 700; letter-spacing: .3px; color: #c3cfeb; white-space: pre; }
+  .header h1 { position: absolute; left: 72px; top: 44px; font-size: 36px; font-weight: 700; line-height: 1.2; }
+  .header .logo { position: absolute; right: 50px; top: 21px; width: 83px; height: 83px; background: #f3f3f4; border-radius: 16px; overflow: hidden; }
+  .header .logo img { width: 83px; height: 83px; display: block; }
+  /* logos de bandeira (quadradas, sem transparencia): sem o fundo cinza, o recorte arredondado fica limpo */
+  .header .logo.marca { background: transparent; overflow: visible; }
+  .header .logo.marca img { border-radius: 16px; }
+  .header .data { position: absolute; right: {{ 153 if logo_uri else 50 }}px; top: 31px; font-size: 20px; font-weight: 700; }
+  .header .tag { position: absolute; right: {{ 153 if logo_uri else 50 }}px; top: 66px; font-size: 12px; color: #aab9dc; }
+
+  .subtitulo { position: absolute; left: 50px; top: 141px; font-size: 14px; color: var(--muted); }
+
+  .rodape { position: absolute; left: 50px; right: 50px; top: 869px; border-top: 1px solid var(--line); }
+  .rodape span { position: absolute; top: 14px; font-size: 11px; color: var(--muted); }
+  .rodape .esq { left: 0; }
+  .rodape .dir { right: 0; font-weight: 700; color: var(--ink); font-size: 12px; }
+
+  .pos { color: var(--pos); }
+  .neg { color: var(--neg); }
+  .b { font-weight: 700; }
+
+  /* ---------- pagina 1 ---------- */
+  .resumo { position: absolute; left: 50px; right: 50px; top: 180px; display: flex; gap: 19px; }
+  .col { width: 390px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; height: 656px; }
+  .card:not(.comp) { height: 676px; }
+  .card:not(.comp) .linha { height: 28px; }
+  .card:not(.comp) .linha.ating { height: 40px; }
+  .card:not(.comp) .reserva { height: 28px; }
+  .card.comp { height: 680px; }
+  .card.comp .corpo { padding-left: 18px; padding-right: 18px; }
+  .card.comp .linha:not(.ating):not(.meta):not(.saldo) { font-size: 12.5px; white-space: nowrap; }
+  .card.comp .linha:not(.ating):not(.meta):not(.saldo) .v { font-size: 12.5px; }
+  .card .topo { height: 72px; padding: 16px 22px 0; color: #fff; }
+  .card .topo.azul { background: var(--azul); }
+  .card .topo.verde-agua { background: var(--verde-agua); }
+  .card .topo.roxo { background: var(--roxo); }
+  .card .topo .t { font-size: 16px; font-weight: 700; }
+  .card .topo .d { font-size: 12px; margin-top: 8px; opacity: .9; }
+  .card .corpo { padding: 22px 22px 0; }
+  .rot { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .2px; }
+  .grande { font-size: 38px; font-weight: 700; line-height: 1.2; margin-top: 10px; white-space: nowrap; }
+  .exato { font-size: 14px; color: var(--muted); margin-top: 6px; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0 10px; }
+  .linha { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--muted); height: 32px; }
+  .linha .v { color: var(--ink); font-weight: 700; }
+  .linha .v.pos { color: var(--pos); }
+  .linha .v.neg { color: var(--neg); }
+  .linha.meta .v { font-size: 13px; }
+  .linha.ating { height: 44px; }
+  .linha.ating .k { color: var(--ink); font-weight: 700; font-size: 15px; }
+  .linha.ating .v { font-size: 32px; }
+  .linha.saldo .v { font-size: 16px; }
+  .nota-mini { font-size: 10.5px; color: var(--muted); height: 16px; line-height: 16px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .reserva { height: 32px; }
+  .nota { font-size: 12px; color: var(--muted); margin-top: 14px; }
+  .nota.neg { color: var(--neg); font-weight: 700; }
+  .nota.pos { color: var(--pos); font-weight: 700; }
+
+  .caixa { margin-top: 20px; background: var(--soft); border-radius: 14px; height: 91px; padding: 14px 18px; }
+  .caixa .rot { font-size: 12px; }
+  .caixa.azul .rot { color: var(--azul); }
+  .caixa.verde-agua .rot { color: var(--verde-agua); }
+  .caixa.roxo .rot { color: var(--roxo); }
+  .caixa .tx { font-size: 14px; margin-top: 7px; line-height: 1.5; }
+  .caixa .val { font-size: 18px; font-weight: 700; margin-top: 4px; }
+  .caixa .fal { font-size: 13px; color: var(--muted); margin-top: 4px; }
+
+  /* ---------- paginas de unidades ---------- */
+  .kpis { position: absolute; left: 50px; right: 50px; top: 178px; display: flex; gap: 19px; }
+  .kpi { width: 390px; height: 95px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .kpi .val { font-size: 25px; font-weight: 700; margin-top: 6px; line-height: 1.2; }
+  .kpi .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  table.t { position: absolute; left: 50px; top: 292px; width: 1208px; border-collapse: collapse; table-layout: fixed; font-size: 11px; }
+  table.t thead th { background: var(--navy); color: #fff; font-size: 12px; font-weight: 700; height: 38px; text-align: right; padding: 0 12px 0 0; white-space: nowrap; }
+  table.t thead th:first-child { text-align: left; padding-left: 12px; border-top-left-radius: 8px; }
+  table.t thead th:last-child { border-top-right-radius: 8px; }
+  table.t tbody td { height: 15px; line-height: 15px; text-align: right; padding: 0 12px 0 0; white-space: nowrap; }
+  table.t tbody td:first-child { text-align: left; padding-left: 12px; }
+  table.t tbody tr:nth-child(even) td { background: #eef2fa; }
+  table.t tbody tr:nth-child(odd) td { background: #fff; }
+  table.t.dep { font-size: 11.5px; }
+  table.t.dep tbody td { height: 18.2px; line-height: 18.2px; }
+  table.t.dep tbody tr td:first-child { padding-left: 24px; }
+  table.t.dep tbody tr.grp td { background: #d3dff3; font-weight: 700; color: var(--ink); }
+  table.t.dep tbody tr.grp td.pos { color: var(--pos); }
+  table.t.dep tbody tr.grp td.neg { color: var(--neg); }
+  table.t.dep tbody tr.grp td:first-child { padding-left: 12px; }
+  table.t.dep tbody tr:not(.grp):nth-child(n) td { background: #fff; }
+  /* linhas alternadas (zebra) para acompanhar a leitura na horizontal */
+  table.t.dep tbody tr:not(.grp):nth-child(even) td { background: #f1f3f6; }
+  table.t.un { font-size: 10.5px; }
+  table.t td.dst-pos { background: #cfeedd !important; color: #14683f; font-weight: 700; }
+  table.t td.dst-neg { background: #f9d5d9 !important; color: #a3202d; font-weight: 700; }
+  table.t.un tbody td { height: 13.6px; line-height: 13.6px; padding-top: 0; padding-bottom: 0; }
+  table.t.un thead th { height: 32px; padding-right: 6px; font-size: 11px; }
+  .notas { position: absolute; left: 50px; right: 50px; top: 816px; font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+</style>
+</head>
+<body>
+{% for pg in paginas %}
+<section class="page">
+  <div class="header {{ pg.acento }}">
+    <div class="bar"></div>
+    <div class="brand">GRUPO GTOP  /  GESTÃO DE RESULTADOS</div>
+    <h1>{{ pg.titulo }}</h1>
+    {% if logo_uri %}<div class="logo{% if pg.logo %} marca{% endif %}"><img src="{{ pg.logo or logo_uri }}" alt="Logo"></div>{% endif %}
+    <div class="data">{{ data_cabecalho }}</div>
+    <div class="tag">{{ tag }}</div>
+  </div>
+  <div class="subtitulo">{{ pg.subtitulo }}</div>
+
+  {% if pg.tipo == "resumo" %}
+  <div class="resumo">
+    {% for c in pg.cartoes %}
+    <div class="col">
+      <div class="card{% if c.modo_comprador %} comp{% endif %}">
+        <div class="topo {{ c.classe }}"><div class="t">{{ c.titulo }}</div><div class="d">{{ c.datas }}</div></div>
+        <div class="corpo">
+          <div class="rot">Venda realizada</div>
+          <div class="grande">{{ c.venda }}</div>
+          <hr>
+          <div class="linha meta"><span>{{ c.meta_label }}</span><span class="v">{{ c.meta }}</span></div>
+          <div class="linha ating"><span class="k">Atingimento</span><span class="v {{ c.ating_tom }}">{{ c.ating }}</span></div>
+          <div class="linha saldo"><span>Saldo vs. meta</span><span class="v {{ c.saldo_tom }}">{{ c.saldo }}</span></div>
+          {% if c.modo_comprador %}
+          {% if c.mostra_mesmas %}
+          <div class="linha"><span>Var. % Vendas vs. 2025</span><span class="v {{ c.vs_tom }}">{{ c.vs }}</span></div>
+          <div class="linha"><span>Var. % Vendas vs. 2025 mesmas lojas</span><span class="v {{ c.vs_mesmas_tom }}">{{ c.vs_mesmas }}</span></div>
+          {% else %}<div class="reserva"></div><div class="reserva"></div>{% endif %}
+          <hr>
+          <div class="linha"><span>Meta de margem</span><span class="v">{{ c.m_meta }}</span></div>
+          <div class="linha"><span>Margem realizada</span><span class="v">{{ c.m_real }}</span></div>
+          <div class="linha"><span>Desvio de margem</span><span class="v"><span class="{{ c.m_desvio_rs_tom }}">{{ c.m_desvio_rs }}</span> | <span class="{{ c.m_desvio_pp_tom }}">{{ c.m_desvio_pp }}</span></span></div>
+          {% if c.mostra_m_vs %}<div class="linha"><span>Margem R$ vs. 2025</span><span class="v"><span class="{{ c.m_vs_rs_tom }}">{{ c.m_vs_rs }}</span> | <span class="{{ c.m_vs_pct_tom }}">{{ c.m_vs_pct }}</span></span></div>
+          <div class="linha"><span>Margem R$ vs. 2025 mesmas lojas</span><span class="v"><span class="{{ c.m_vs_ml_rs_tom }}">{{ c.m_vs_ml_rs }}</span> | <span class="{{ c.m_vs_ml_pct_tom }}">{{ c.m_vs_ml_pct }}</span></span></div>
+          <div class="linha"><span>Margem % vs. 2025</span><span class="v {{ c.m_vs_pp_tom }}">{{ c.m_vs_pp }}</span></div>
+          {% else %}<div class="reserva"></div><div class="reserva"></div><div class="reserva"></div>{% endif %}
+          <hr>
+          <div class="linha"><span>Perdas</span><span class="v">{{ c.perda }}{% if c.mostra_perda_pct %} &nbsp;|&nbsp; {{ c.perda_pct }}{% endif %}</span></div>
+          {% else %}
+          <hr>
+          <div class="linha"><span>Margem realizada</span><span class="v">{{ c.margem }}</span></div>
+          <div class="linha"><span>Meta de margem</span><span class="v">{{ c.meta_margem }}</span></div>
+          <div class="linha"><span>Desvio de margem</span><span class="v {{ c.desvio_tom }}">{{ c.desvio_margem }}</span></div>
+          {% if c.mostra_mesmas %}
+          <div class="linha"><span>Dctos (Cupons / Notas)</span><span class="v">{{ c.cupons }}</span></div>
+          <div class="linha"><span>Ticket médio</span><span class="v">{{ c.ticket }}</span></div>
+          <div class="linha"><span>Vendas vs. 2025</span><span class="v {{ c.vs_tom }}">{{ c.vs }}</span></div>
+          <div class="linha"><span>Vendas vs. 2025 · mesmas lojas</span><span class="v {{ c.vs_mesmas_tom }}">{{ c.vs_mesmas }}</span></div>
+          {% else %}<div class="reserva"></div><div class="reserva"></div><div class="reserva"></div><div class="reserva"></div>{% endif %}
+          <hr>
+          <div class="linha"><span>Perdas R$</span><span class="v">{{ c.perda }}</span></div>
+          {% if c.mostra_perda_pct %}<div class="linha"><span>Perdas %</span><span class="v">{{ c.perda_pct }}</span></div>{% else %}<div class="reserva"></div>{% endif %}
+          <hr>
+          <div class="linha"><span>Cartão Próprio</span><span class="v">{{ c.cartao_proprio }}</span></div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  {% else %}
+  <div class="kpis">
+    {% for k in pg.cartoes %}
+    <div class="kpi"><div class="rot">{{ k.rotulo }}</div><div class="val {{ k.tom }}">{{ k.valor }}</div><div class="sub">{{ k.sub }}</div></div>
+    {% endfor %}
+  </div>
+  <table class="t {{ pg.classe_tabela }}">
+    <colgroup><col style="width:{{ 19 if pg.classe_tabela else 18 }}%">{% for _ in pg.colunas %}<col>{% endfor %}</colgroup>
+    <thead><tr><th>{{ pg.coluna_inicial }}</th>{% for h in pg.colunas %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for l in pg.linhas %}
+      <tr class="{{ 'grp' if l.grupo else '' }}"><td>{{ l.unidade }}</td>{% for c in l.celulas %}<td class="{{ c.c }}">{{ c.t }}</td>{% endfor %}</tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div class="notas">{% for n in pg.notas %}{{ n }}<br>{% endfor %}</div>
+  {% endif %}
+
+  <div class="rodape"><span class="esq">Referência do arquivo: {{ data_ref }} | {{ tag|capitalize }}{% if pg.nota_rodape %} | {{ pg.nota_rodape }}{% endif %}</span><span class="dir">{{ pg.num }}</span></div>
+</section>
+{% endfor %}
+</body>
+</html>
