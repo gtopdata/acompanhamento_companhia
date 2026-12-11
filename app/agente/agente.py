@@ -124,10 +124,15 @@ def responder(
     historico: list[dict] | None = None,
     on_passo: Callable[[str, str], None] | None = None,
     cliente=None,
+    instrucao_extra: str = "",
 ) -> Resposta:
-    """historico: turnos anteriores [{'role': 'user'|'assistant', 'content': str}] (so texto)."""
+    """historico: turnos anteriores [{'role': 'user'|'assistant', 'content': str}] (so texto).
+
+    instrucao_extra: orientacao do canal (ex.: Telegram: texto simples, sem tabelas)."""
     cliente = cliente or anthropic.Anthropic()
     system = SYSTEM.format(contexto=consultas.contexto(dados))
+    if instrucao_extra:
+        system += "\nFORMATO DO CANAL\n" + instrucao_extra
     msgs = [{"role": m["role"], "content": m["content"]} for m in (historico or [])[-8:]]
     msgs.append({"role": "user", "content": pergunta})
     out = Resposta(texto="")

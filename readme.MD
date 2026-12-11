@@ -160,3 +160,7 @@ Os números dessas leituras são calculados em `app/sinais.py`; a IA só interpr
 - `Dockerfile` e `docker-compose.yml`: sobem o serviço `servidor.py` (FastAPI) que gera os relatórios e devolve o manifesto de envios.
 - `n8n/workflow_relatorios_gtop.json`: workflow para importar no n8n (agenda, gera, baixa o PDF e envia o e-mail).
 - Passo a passo e primeiro envio seguro (`EMAIL_TESTE`): `n8n/COMO_USAR.md`. Variáveis: `.env.exemplo`.
+
+## Bot do Telegram
+
+Mesmas perguntas do portal, pelo celular. No `.env`: `TELEGRAM_BOT_TOKEN` (do @BotFather) e `TELEGRAM_IDS_AUTORIZADOS` (IDs separados por virgula; cada pessoa descobre o seu mandando `/meuid` ao bot). Executar: `abrir_telegram.bat` (ou `.venv\Scripts\python.exe telegram_bot.py`). Quem nao esta na lista nao recebe dado algum. Comandos: `/nova`, `/meuid`, `/ajuda`.
