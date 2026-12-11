@@ -3,7 +3,7 @@
 ## Como funciona
 
 ```
-n8n (agenda 08:00) ──► POST /gerar ──► serviço "relatorios" gera PDFs + e-mails e devolve a lista de envios
+n8n (agenda 06:00) ──► POST /gerar ──► serviço "relatorios" gera PDFs + e-mails e devolve a lista de envios
                                    └─► para cada envio: baixa o PDF (GET /arquivo) e envia o e-mail
 ```
 
@@ -28,7 +28,7 @@ n8n (agenda 08:00) ──► POST /gerar ──► serviço "relatorios" gera PD
 2. Nos dois nós HTTP (**Gerar relatórios** e **Baixar PDF**), troque `TROQUE_PELO_API_TOKEN` pelo `API_TOKEN`.
    Se o n8n não estiver na mesma rede do serviço, troque `http://relatorios:8000` pelo endereço real.
 3. No nó **Enviar e-mail**, escolha a credencial SMTP (ou troque o nó por Gmail/Outlook) e ajuste o remetente.
-4. O horário está em `Todo dia às 08:00`. **Programe depois do horário em que o coordenador atualiza as bases.**
+4. O horário está em `Todo dia às 06:00`. **Programe depois do horário em que o coordenador atualiza as bases.**
 
 ## 3. Primeiro envio (seguro)
 

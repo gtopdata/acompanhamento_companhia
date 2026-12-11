@@ -219,7 +219,7 @@ def pagina_unidades(p: Periodo, data_ref: date, com_cupons: bool = True, subtitu
 
     linhas = []
     por_bandeira: dict = {}
-    bandeira_de = bandeiras_por_unidade(config.INPUT_DIR / "dim_unidade.parquet")
+    bandeira_de = bandeiras_por_unidade(config.DIM_DIR / "dim_unidade.parquet")
 
     # Destaques (3 melhores / 3 piores lojas; CDs e unidades fora de "loja" nao entram)
     lojas = [(cod, i) for cod, _, i in p.unidades if cod not in NAO_LOJAS and i.venda > 0]

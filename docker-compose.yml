@@ -1,17 +1,24 @@
-# Servico de relatorios (o n8n chama este servico por HTTP).
-# Uso:  copie .env.exemplo para .env, ajuste os valores e rode:  docker compose up -d --build
+# Servicos do projeto (producao).
+# Uso:  cp .env.exemplo .env  -> preencha (inclusive DADOS_BI) -> docker compose up -d --build
 services:
+  # API que o n8n chama as 06:00 para gerar os relatorios
   relatorios:
     build: .
+    image: gtop-relatorios
     container_name: relatorios
     restart: unless-stopped
     env_file: .env
     environment:
       TZ: America/Sao_Paulo
       PLAYWRIGHT_CHANNEL: ""
+      FATO_DIR: /app/data/fato
+      DIM_DIR: /app/data/dim
     volumes:
-      # pasta onde o coordenador disponibiliza os .parquet (somente leitura) - AJUSTE O CAMINHO
-      - /caminho/da/pasta/do/coordenador:/app/data/input:ro
+      # DADOS_BI = compartilhamento analytics montado NO SERVIDOR (CIFS); este projeto so le (:ro). Caminho definido no .env
+      - ${DADOS_BI:?defina DADOS_BI no .env}/gestao_diaria:/app/data/fato:ro
+      - ${DADOS_BI}/dimensao_publica:/app/data/dim:ro
+      # configuracao do projeto (logos, departamentos.json, gerentes.json): pasta ./data/input do servidor
+      - ./data/input:/app/data/input:ro
       # arquivos gerados e historico (precisa persistir entre execucoes)
       - ./data/output:/app/data/output
     # O n8n precisa enxergar este servico. Duas opcoes:
@@ -22,6 +29,28 @@ services:
     #   - rede_do_n8n
     # ports:
     #   - "127.0.0.1:8000:8000"
+
+  # Bot do Telegram (perguntas e respostas + /relatorio). Mesma imagem, outro comando.
+  telegram:
+    image: gtop-relatorios
+    container_name: telegram-bot
+    restart: unless-stopped
+    depends_on:
+      - relatorios
+    env_file: .env
+    environment:
+      TZ: America/Sao_Paulo
+      FATO_DIR: /app/data/fato
+      DIM_DIR: /app/data/dim
+    command: ["python", "telegram_bot.py"]
+    volumes:
+      - ${DADOS_BI:?defina DADOS_BI no .env}/gestao_diaria:/app/data/fato:ro
+      - ${DADOS_BI}/dimensao_publica:/app/data/dim:ro
+      # configuracao do projeto (logos, departamentos.json, gerentes.json): pasta ./data/input do servidor
+      - ./data/input:/app/data/input:ro
+      - ./data/output:/app/data/output:ro
+    healthcheck:
+      disable: true
 
 # networks:
 #   rede_do_n8n:

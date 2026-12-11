@@ -17,7 +17,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && playwright install --with-deps chromium
 
 COPY app ./app
-COPY gerar_relatorio.py servidor.py portal.py ./
+COPY gerar_relatorio.py servidor.py portal.py telegram_bot.py enviar_telegram.py ./
 
 # data/input (bases do coordenador) e data/output (arquivos gerados) entram por volume
 RUN mkdir -p data/input data/output

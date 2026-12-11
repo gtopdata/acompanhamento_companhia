@@ -20,9 +20,14 @@ def norm(s) -> str:
     return unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode().lower().strip()
 
 
+def caminho(nome: str, pasta: Path | None = None) -> Path:
+    """Caminho de uma base: dim_* vem da pasta de dimensoes; as demais, da pasta de fatos."""
+    return (pasta or (config.DIM_DIR if nome.startswith("dim_") else config.FATO_DIR)) / nome
+
+
 def data_referencia_padrao(pasta: Path | None = None) -> date:
     """Dia anterior ao da geracao das bases (as bases trazem o 'dia anterior' como FlagDia=1)."""
-    arq = (pasta or config.INPUT_DIR) / ARQ_LOJA
+    arq = (pasta or config.FATO_DIR) / ARQ_LOJA
     if arq.exists():
         return datetime.fromtimestamp(arq.stat().st_mtime).date() - timedelta(days=1)
     return date.today() - timedelta(days=1)
@@ -90,14 +95,13 @@ class Dados:
 
 
 def carregar(data_ref: date | None = None, pasta: Path | None = None) -> Dados:
-    pasta = pasta or config.INPUT_DIR
     ref = data_ref or data_referencia_padrao(pasta)
-    loja = extract.load_data(pasta / ARQ_LOJA)
-    dpto = extract.load_data(pasta / ARQ_DPTO)
+    loja = extract.load_data(caminho(ARQ_LOJA, pasta))
+    dpto = extract.load_data(caminho(ARQ_DPTO, pasta))
     return Dados(
         data_ref=ref,
         loja=loja,
         dpto=dpto,
-        bandeira_de=bandeiras_por_unidade(pasta / ARQ_DIM),
+        bandeira_de=bandeiras_por_unidade(caminho(ARQ_DIM, pasta)),
         lojas_novas=metrics.identificar_lojas_novas(loja, ref.year),
     )

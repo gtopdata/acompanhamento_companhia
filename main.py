@@ -22,8 +22,8 @@ from app import render
 #         else date.today() - timedelta(days=1)
 #     )
 
-#     df = extract.load_data(config.INPUT_DIR / "fato_gestao_diaria_loja.parquet")
-#     arq_dpto = config.INPUT_DIR / "fato_gestao_diaria_loja_dpto.parquet"
+#     df = extract.load_data(config.FATO_DIR / "fato_gestao_diaria_loja.parquet")
+#     arq_dpto = config.FATO_DIR / "fato_gestao_diaria_loja_dpto.parquet"
 #     df_dpto = extract.load_data(arq_dpto) if arq_dpto.exists() else None
 #     rel = metrics.calcular_relatorio(df, data_ref, df_dpto)
 #     html = render.renderizar_html(rel, data_ref)
@@ -40,11 +40,11 @@ from app import render
 import pandas as pd
 pd.set_option("display.max_columns", None)
 
-df1 = extract.load_data(config.INPUT_DIR / "dim_departamento.parquet")
-df2 = extract.load_data(config.INPUT_DIR / "dim_unidade.parquet")
-df3 = extract.load_data(config.INPUT_DIR / "fato_gestao_diaria_dia.parquet")
-df4 = extract.load_data(config.INPUT_DIR / "fato_gestao_diaria_loja_dpto.parquet")
-df5 = extract.load_data(config.INPUT_DIR / "fato_gestao_diaria_loja.parquet")
+df1 = extract.load_data(config.DIM_DIR / "dim_departamento.parquet")
+df2 = extract.load_data(config.DIM_DIR / "dim_unidade.parquet")
+df3 = extract.load_data(config.FATO_DIR / "fato_gestao_diaria_dia.parquet")
+df4 = extract.load_data(config.FATO_DIR / "fato_gestao_diaria_loja_dpto.parquet")
+df5 = extract.load_data(config.FATO_DIR / "fato_gestao_diaria_loja.parquet")
     
 
 df1.to_excel(config.OUTPUT_DIR / "df1_dim_dpto.xlsx")

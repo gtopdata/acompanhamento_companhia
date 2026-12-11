@@ -52,7 +52,7 @@ def gerar(
     # Protecao: sem --data, o relatorio assume "ontem". Se a base nao foi atualizada hoje, os numeros
     # seriam de outro dia com a data errada no relatorio; melhor falhar do que enviar errado.
     if not data and not forcar and os.environ.get("EXIGIR_BASE_DO_DIA", "1") != "0":
-        base = config.INPUT_DIR / "fato_gestao_diaria_loja.parquet"
+        base = config.FATO_DIR / "fato_gestao_diaria_loja.parquet"
         if not base.exists():
             raise HTTPException(status_code=412, detail=f"Base não encontrada: {base.name}")
         atualizada = datetime.fromtimestamp(base.stat().st_mtime)

@@ -102,7 +102,7 @@ def _dados():
     """Bases em memoria; recarrega quando os arquivos mudam ou a data de referencia vira."""
     ref = base.data_referencia_padrao()
     assinatura = tuple(
-        (config.INPUT_DIR / n).stat().st_mtime if (config.INPUT_DIR / n).exists() else 0
+        base.caminho(n).stat().st_mtime if base.caminho(n).exists() else 0
         for n in (base.ARQ_LOJA, base.ARQ_DPTO, base.ARQ_DIM)
     )
     if _cache["dados"] is None or _cache["assinatura"] != assinatura or _cache["ref"] != ref:

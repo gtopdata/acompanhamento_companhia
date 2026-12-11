@@ -42,7 +42,7 @@ def _argumentos():
 
 def _rel_bandeiras(df, data_ref) -> dict:
     """Resultado por bandeira (Rede Top, Preceiro) para as paginas 1 extras do relatorio da diretoria."""
-    por_unidade = bandeiras_por_unidade(config.INPUT_DIR / "dim_unidade.parquet")
+    por_unidade = bandeiras_por_unidade(config.DIM_DIR / "dim_unidade.parquet")
     novas = metrics.identificar_lojas_novas(df, data_ref.year)
     saida = {}
     for _, (chave, _, _) in enumerate(render.BANDEIRAS_RESUMO):
@@ -61,8 +61,8 @@ def gerar_diretoria(df, df_dpto, data_ref, args) -> dict | None:
     arq_briefings = config.OUTPUT_DIR / "briefing_historico.json"
     snaps = sinais.carregar_snapshots(pasta_hist, data_ref)
     anteriores = sinais.carregar_briefings_anteriores(arq_briefings, data_ref)
-    df_dia = nprinting.carregar_dia(config.INPUT_DIR / "fato_gestao_diaria_dia.parquet")
-    bandeira_de = bandeiras_por_unidade(config.INPUT_DIR / "dim_unidade.parquet")
+    df_dia = nprinting.carregar_dia(config.FATO_DIR / "fato_gestao_diaria_dia.parquet")
+    bandeira_de = bandeiras_por_unidade(config.DIM_DIR / "dim_unidade.parquet")
     s = sinais.coletar_sinais(rel, df_dpto, data_ref, snaps, anteriores, bandeira_de, df_dia)
 
     if args.ver_sinais:
@@ -151,9 +151,9 @@ def gerar_unidades(df, df_dpto, data_ref) -> list[dict]:
 
     if df_dpto is None:
         raise SystemExit("A base fato_gestao_diaria_loja_dpto.parquet é necessária para o relatório por unidade.")
-    arq_dim = config.INPUT_DIR / "dim_unidade.parquet"
+    arq_dim = config.DIM_DIR / "dim_unidade.parquet"
     fontes = nprinting.Fontes(
-        df, df_dpto, nprinting.carregar_dia(config.INPUT_DIR / "fato_gestao_diaria_dia.parquet"),
+        df, df_dpto, nprinting.carregar_dia(config.FATO_DIR / "fato_gestao_diaria_dia.parquet"),
         pd.read_parquet(arq_dim) if arq_dim.exists() else None,
     )
     alvos = [(cod, nome) for cod, nome in unidades.UNIDADES.items()] + [(None, "Total")]
@@ -229,8 +229,8 @@ def main():
         datetime.strptime(args.data, "%d/%m/%Y").date() if args.data else date.today() - timedelta(days=1)
     )
 
-    df = extract.load_data(config.INPUT_DIR / "fato_gestao_diaria_loja.parquet")
-    arq_dpto = config.INPUT_DIR / "fato_gestao_diaria_loja_dpto.parquet"
+    df = extract.load_data(config.FATO_DIR / "fato_gestao_diaria_loja.parquet")
+    arq_dpto = config.FATO_DIR / "fato_gestao_diaria_loja_dpto.parquet"
     df_dpto = extract.load_data(arq_dpto) if arq_dpto.exists() else None
 
     manifesto = []

@@ -53,7 +53,7 @@ def _carregar(ref_iso: str, assinatura: tuple):
 
 def _assinatura() -> tuple:
     return tuple(
-        (config.INPUT_DIR / n).stat().st_mtime if (config.INPUT_DIR / n).exists() else 0
+        base.caminho(n).stat().st_mtime if base.caminho(n).exists() else 0
         for n in (base.ARQ_LOJA, base.ARQ_DPTO, base.ARQ_DIM)
     )
 
