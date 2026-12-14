@@ -179,7 +179,8 @@
           <div class="linha"><span>Perdas R$</span><span class="v">{{ c.perda }}</span></div>
           {% if c.mostra_perda_pct %}<div class="linha"><span>Perdas %</span><span class="v">{{ c.perda_pct }}</span></div>{% else %}<div class="reserva"></div>{% endif %}
           <hr>
-          <div class="linha"><span>Cartão Próprio</span><span class="v">{{ c.cartao_proprio }}</span></div>
+          <div class="linha"><span>Cartão Próprio R$</span><span class="v">{{ c.cartao_proprio }}</span></div>
+          <div class="linha"><span>Cartão Próprio %</span><span class="v">{{ c.cartao_proprio_pct }}</span></div>
           {% endif %}
         </div>
       </div>

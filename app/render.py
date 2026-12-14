@@ -121,6 +121,7 @@ def _cartao_resumo(titulo, datas, classe, p: Periodo, com_cupons: bool = True):
             f"{c} - {n}" for c, n, i in p.unidades if c in p.lojas_novas and (i.venda or i.meta)
         ),
         "cartao_proprio": cartao_proprio(p),
+        "cartao_proprio_pct": f.percentual(t.cartao_pct),
         "meta_margem": f.percentual(t.meta_margem),
         "desvio_margem": f.pontos_percentuais(t.desvio_margem),
         "desvio_tom": _sinal_tom(t.desvio_margem),
