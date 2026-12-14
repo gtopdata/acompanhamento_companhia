@@ -3,6 +3,7 @@ from datetime import date
 from html import escape
 
 from app import formatters as f
+from app.assinatura import bloco_assinatura, etiqueta_topo
 from app.metrics import Periodo
 from app.sinais import FAIXA_ATING_PLAUSIVEL, avisos_de_dados, distorcoes
 
@@ -261,14 +262,11 @@ def montar_email(
 {texto_itens}
 {_tabela_unidades(rel, diretoria=True)}
 {_tabela_departamentos(rel)}"""
-    rodape = (
-        "O relatório completo (unidades e departamentos) segue em anexo em PDF. A leitura acima foi gerada "
-        "por IA a partir dos dados do relatório; as possíveis leituras são hipóteses, não conclusões."
-    )
-    return _moldura(d, "", corpo, rodape, logo_uri)
+    rodape = "O relatório completo (unidades e departamentos) segue em anexo em PDF."
+    return _moldura(d, "", corpo, rodape, logo_uri, usa_ia=True)
 
 
-def _moldura(d: str, subtitulo: str, corpo: str, rodape: str, logo_uri: str | None) -> str:
+def _moldura(d: str, subtitulo: str, corpo: str, rodape: str, logo_uri: str | None, usa_ia: bool = False) -> str:
     sub = f'<div style="font-size:12.5px;color:#c3cfeb;margin-top:6px">{subtitulo}</div>' if subtitulo else ""
     logo = (
         f'<td width="64" align="right"><img src="{logo_uri}" width="56" height="56" alt="GTOP" '
@@ -281,13 +279,14 @@ def _moldura(d: str, subtitulo: str, corpo: str, rodape: str, logo_uri: str | No
 <table role="presentation" width="640" cellspacing="0" cellpadding="0" style="max-width:640px;width:100%">
 <tr><td style="background:{NAVY};border-radius:12px 12px 0 0;padding:20px 24px">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td>
+{etiqueta_topo()}
 <div style="font-size:11px;font-weight:700;color:#c3cfeb;letter-spacing:.4px">GRUPO GTOP / GESTÃO DE RESULTADOS</div>
 <div style="font-size:22px;font-weight:700;color:#fff;margin-top:4px">Resumo do dia · {d}</div>{sub}</td>{logo}</tr></table></td></tr>
 <tr><td style="padding:6px 24px 24px;background:{SOFT}">
 {corpo}
 <div style="margin-top:22px;padding-top:12px;border-top:1px solid {LINE};font-size:11px;color:{MUTED};line-height:1.5">
 {rodape}</div>
-<div style="margin-top:8px;font-size:11px;color:#9aa4b5;font-style:italic">Esse e-mail foi gerado pela IA GTOP.</div>
+{bloco_assinatura(usa_ia=usa_ia)}
 </td></tr></table></td></tr></table></body></html>"""
 
 
