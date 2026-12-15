@@ -18,9 +18,10 @@ No terminal, dentro da pasta do projeto:
 | `gerar_relatorio.py --data 26/11/2026` | Usa a data informada (DD/MM/AAAA) |
 | `gerar_relatorio.py --sem-ia` | Gera tudo **sem chamar a API** (não gasta nada; bom para testar layout) |
 | `gerar_relatorio.py --ver-sinais` | Só mostra no terminal os números enviados à IA; não gera arquivos nem chama a API |
-| `gerar_relatorio.py --modelo departamento` | Um PDF (4 páginas) + corpo de e-mail para **cada departamento** do cadastro (sem IA) |
+| `gerar_relatorio.py --modelo departamento` | Um PDF (6 páginas: GTOP, Rede Top, Preceiro + dia/mês/ano por unidade) + e-mail para **cada departamento** (sem IA) |
 | `gerar_relatorio.py --modelo departamento --departamento bebidas` | Só o departamento Bebidas (nome ou código) |
-| `gerar_relatorio.py --modelo todos` | Diretoria + departamentos + unidades |
+| `gerar_relatorio.py --modelo loja [--unidade 007]` | 1 PDF de 4 páginas por loja, para quem só recebe a própria loja |
+| `gerar_relatorio.py --modelo todos` | Rotina diária: diretoria + departamentos + lojas (destinatários em `dim_email_relatorio.parquet`) |
 | `gerar_relatorio.py --modelo unidade` | Acompanhamento comercial por unidade (replica do NPrinting): consolidado de 33 páginas + 1 PDF por loja |
 | `--cadastro caminho.json` | Usa outro cadastro de envio por departamento (padrão `data/input/departamentos.json`) |
 
@@ -43,7 +44,7 @@ Para começar limpo (ex.: ao entrar em produção, depois de testes), apague a p
 ## Relatório por departamento
 
 Mesmo layout da diretoria, filtrado por **departamento** (não por pessoa: nenhum nome de comprador aparece
-em relatórios ou e-mails), em 4 páginas: resumo e dia / mês / ano por unidade (com subtotais por bandeira).
+em relatórios ou e-mails), em 6 páginas: resumos GTOP, Rede Top e Preceiro e dia / mês / ano por unidade (com subtotais por bandeira).
 Na página 1 não há Dctos nem ticket médio; Margem e Perdas usam o formato `R$ | %`
 (meta de margem, margem realizada, desvio de margem e, no mês e no ano, margem vs. 2025).
 Não usa IA: o e-mail traz resumo, resultado do período e tabelas com formatação condicional.

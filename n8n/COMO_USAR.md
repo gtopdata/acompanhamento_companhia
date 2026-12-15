@@ -62,3 +62,26 @@ n8n (agenda 06:00) ──► POST /gerar ──► serviço "relatorios" gera PD
 | `unidade` (uma por loja) | unidade ou todos | `data/input/gerentes.json` |
 
 A imagem para WhatsApp (`imagem_whatsapp`) é gerada, mas este workflow não a envia.
+
+## Aviso de falha (Error workflow)
+
+`n8n/workflow_aviso_falha.json` explica em portugues o motivo de uma falha (base desatualizada, token, servico fora do ar, SMTP...) e avisa por e-mail (e, opcionalmente, Telegram). Importe, ajuste a credencial SMTP/destinatario e, no workflow de envio diario, va em Settings > Error workflow e escolha "Relatorios GTOP - aviso de falha".
+
+## Quem recebe o quê (tabela `dim_email_relatorio.parquet`)
+
+Fica na pasta das dimensões (`dimensao_publica`). Colunas: `EMAIL`, `RELATORIO`, `TIPO_FILTRO`, `FILTRO` (o "F" do filtro é ignorado).
+
+| RELATORIO | FILTRO | Recebe |
+|---|---|---|
+| ACOMPANHAMENTO VENDA | `F` | `gestao_AAAAMMDD.pdf` completo (rede toda) + texto de IA |
+| ACOMPANHAMENTO VENDA | `F007` | só a unidade 007: PDF de 4 páginas (resumo da loja + departamentos da loja) e mini-resumo no e-mail, sem IA |
+| ACOMPANHAMENTO COMPRADOR | `F101` | relatório do departamento 101 (rede toda) |
+| ACOMPANHAMENTO COMPRADOR | `F` | relatório de todos os departamentos |
+| ACOMPANHAMENTO MARGEM | qualquer | ignorado (é de outro projeto) |
+
+- Modelo `todos` = diretoria + departamentos + lojas (1 e-mail por departamento e 1 por loja). O consolidado por unidade (NPrinting) continua à parte (`modelo=unidade`).
+- A tabela é lida a cada geração: incluir ou remover alguém é só atualizar o parquet.
+- Se a tabela não existir, valem `EMAILS_DIRETORIA` e `departamentos.json` (modo antigo).
+- Linhas inválidas (unidade ou departamento que não existe, tipo de filtro trocado) são ignoradas e listadas como "Aviso (destinatários)" na saída da geração.
+
+- Relatório por departamento: 6 páginas (GTOP, Rede Top, Preceiro e dia/mês/ano por unidade). Servicos, Tabacaria, Insumos e Almoxarifado nao recebem relatorio proprio (lista `DEPARTAMENTOS_SEM_RELATORIO` em `gerar_relatorio.py`), mesmo para quem recebe "todos".

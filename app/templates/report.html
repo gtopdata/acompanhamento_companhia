@@ -173,7 +173,7 @@
           <div class="linha"><span>Dctos (Cupons / Notas)</span><span class="v">{{ c.cupons }}</span></div>
           <div class="linha"><span>Ticket médio</span><span class="v">{{ c.ticket }}</span></div>
           <div class="linha"><span>Vendas vs. 2025</span><span class="v {{ c.vs_tom }}">{{ c.vs }}</span></div>
-          <div class="linha"><span>Vendas vs. 2025 · mesmas lojas</span><span class="v {{ c.vs_mesmas_tom }}">{{ c.vs_mesmas }}</span></div>
+          {% if c.mostra_mesmas_lojas %}<div class="linha"><span>Vendas vs. 2025 · mesmas lojas</span><span class="v {{ c.vs_mesmas_tom }}">{{ c.vs_mesmas }}</span></div>{% else %}<div class="reserva"></div>{% endif %}
           {% else %}<div class="reserva"></div><div class="reserva"></div><div class="reserva"></div><div class="reserva"></div>{% endif %}
           <hr>
           <div class="linha"><span>Perdas R$</span><span class="v">{{ c.perda }}</span></div>

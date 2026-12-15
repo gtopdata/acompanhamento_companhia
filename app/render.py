@@ -96,7 +96,7 @@ def _margem_lado_a_lado(t: Indicadores, p: Periodo) -> dict:
     }
 
 
-def _cartao_resumo(titulo, datas, classe, p: Periodo, com_cupons: bool = True):
+def _cartao_resumo(titulo, datas, classe, p: Periodo, com_cupons: bool = True, loja_unica: bool = False):
     t: Indicadores = p.total
     return {
         "titulo": titulo,
@@ -115,6 +115,7 @@ def _cartao_resumo(titulo, datas, classe, p: Periodo, com_cupons: bool = True):
         "vs": f.percentual(t.vs_ano_anterior, mostrar_mais=True),
         "vs_tom": _sinal_tom(t.vs_ano_anterior),
         "mostra_mesmas": p.nome != "dia",
+        "mostra_mesmas_lojas": not loja_unica,  # relatorio de uma loja: "mesmas lojas" nao se aplica
         "vs_mesmas": f.percentual(p.total_mesmas_lojas.vs_ano_anterior, mostrar_mais=True),
         "vs_mesmas_tom": _sinal_tom(p.total_mesmas_lojas.vs_ano_anterior),
         "lojas_novas": ", ".join(
@@ -135,13 +136,14 @@ def _cartao_resumo(titulo, datas, classe, p: Periodo, com_cupons: bool = True):
 
 
 def pagina_resumo(rel, data_ref: date, com_departamentos: bool, com_cupons: bool = True,
-                  subtitulo: str | None = None, logo: str | None = None, marca: str | None = None) -> dict:
+                  subtitulo: str | None = None, logo: str | None = None, marca: str | None = None,
+                  loja_unica: bool = False, nota: str | None = None) -> dict:
     dia, mes, ano = rel["dia"], rel["mes"], rel["ano"]
     d = data_ref.strftime("%d/%m/%Y")
     cartoes = [
-        _cartao_resumo("DIA ANTERIOR", d, "azul", dia, com_cupons),
-        _cartao_resumo("ACUMULADO DO MÊS", f"01/{data_ref:%m} a {d}", "verde-agua", mes, com_cupons),
-        _cartao_resumo("ACUMULADO DO ANO", f"01/01 a {d}", "roxo", ano, com_cupons),
+        _cartao_resumo("DIA ANTERIOR", d, "azul", dia, com_cupons, loja_unica),
+        _cartao_resumo("ACUMULADO DO MÊS", f"01/{data_ref:%m} a {d}", "verde-agua", mes, com_cupons, loja_unica),
+        _cartao_resumo("ACUMULADO DO ANO", f"01/01 a {d}", "roxo", ano, com_cupons, loja_unica),
     ]
     return {
         "tipo": "resumo",
@@ -150,7 +152,7 @@ def pagina_resumo(rel, data_ref: date, com_departamentos: bool, com_cupons: bool
         "subtitulo": subtitulo or "Três horizontes de gestão | Metas e resultados sempre comparados dentro do mesmo período",
         "acento": "azul",
         "cartoes": cartoes,
-        "nota_rodape": "Mesmas lojas: exclui lojas novas ("
+        "nota_rodape": nota if nota is not None else "Mesmas lojas: exclui lojas novas ("
         + (", ".join(c["lojas_novas"] for c in cartoes[1:2] if c["lojas_novas"]) or "nenhuma")
         + ")",
     }
@@ -329,7 +331,7 @@ def _cartoes_departamentos(p: Periodo):
     ]
 
 
-def pagina_departamentos(p: Periodo, data_ref: date) -> dict:
+def pagina_departamentos(p: Periodo, data_ref: date, subtitulo: str | None = None) -> dict:
     d = data_ref.strftime("%d/%m/%Y")
     cfg = {
         "dia": dict(titulo="Dia anterior | Departamentos", acento="azul", sub=d,
@@ -372,7 +374,7 @@ def pagina_departamentos(p: Periodo, data_ref: date) -> dict:
         "tipo": "unidades",
         "classe_tabela": "dep",
         "titulo": cfg["titulo"],
-        "subtitulo": f"{cfg['sub']} | Consolidado dos departamentos; linhas de pré-venda fora desta tabela",
+        "subtitulo": subtitulo or f"{cfg['sub']} | Consolidado dos departamentos; linhas de pré-venda fora desta tabela",
         "acento": cfg["acento"],
         "cartoes": _cartoes_departamentos(p),
         "coluna_inicial": "Grupo / departamento",

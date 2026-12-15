@@ -75,7 +75,7 @@ def main() -> None:
                     help="aborta se algum destinatario nao for do EMAIL_TESTE (garante que so voce recebe)")
     ap.add_argument("--webhook", action="store_true", help="envia pelo webhook do n8n em vez de SMTP")
     ap.add_argument("--modelo", default="diretoria",
-                    help="diretoria | departamento | unidade | unidade_consolidado | todos (padrão: diretoria)")
+                    help="diretoria | departamento | loja | unidade | unidade_consolidado | todos (padrão: diretoria)")
     args = ap.parse_args()
 
     arq = config.OUTPUT_DIR / "manifesto.json"

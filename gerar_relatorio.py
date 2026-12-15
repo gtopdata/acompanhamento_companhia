@@ -7,8 +7,11 @@ Uso:
     python gerar_relatorio.py --reusar-ia        # diretoria reaproveitando o texto da IA ja salvo (sem custo)
     python gerar_relatorio.py --ver-sinais       # mostra os sinais enviados a IA e nao chama a API
     python gerar_relatorio.py --modelo departamento # um PDF + e-mail por departamento (data/input/departamentos.json)
+    python gerar_relatorio.py --modelo loja      # 1 PDF por loja, para quem recebe so a propria loja (dim_email_relatorio)
+    python gerar_relatorio.py --modelo loja --unidade 007   # so a loja 007
     python gerar_relatorio.py --modelo unidade   # acompanhamento comercial por unidade (NPrinting): 1 PDF por loja + consolidado
-    python gerar_relatorio.py --modelo todos     # diretoria + compradores + unidades
+    python gerar_relatorio.py --modelo todos     # rotina diaria: diretoria + departamentos + lojas
+Destinatarios: tabela dim_email_relatorio.parquet (pasta das dimensoes). Sem ela, usa EMAILS_DIRETORIA e departamentos.json.
 Todo envio gerado e listado em data/output/manifesto.json (usado pelo n8n).
 EMAIL_TESTE=voce@empresa.com desvia todos os envios para esse(s) endereco(s) (primeiro envio).
 """
@@ -20,17 +23,18 @@ from pathlib import Path
 
 from app.unidades import bandeiras_por_unidade
 
-from app import (briefing, compradores, config, email_html, extract, metrics, nprinting, relatorio_comprador,
-                 render, sinais, unidades)
+from app import (briefing, compradores, config, destinatarios, email_html, extract, metrics, nprinting,
+                 relatorio_comprador, relatorio_loja, render, sinais, unidades)
 
 
 def _argumentos():
     ap = argparse.ArgumentParser(description="Relatórios diários de gestão")
     ap.add_argument("--data", help="Data de referência (dia anterior), DD/MM/AAAA. Padrão: ontem.")
-    ap.add_argument("--modelo", choices=["diretoria", "departamento", "comprador", "unidade", "todos"], default="diretoria",
+    ap.add_argument("--modelo", choices=["diretoria", "departamento", "comprador", "loja", "unidade", "todos"], default="diretoria",
                     help="Qual relatório gerar. Padrão: diretoria.")
     ap.add_argument("--departamento", "--comprador", dest="comprador",
                     help="Só este departamento (nome ou código). Padrão: todos do cadastro.")
+    ap.add_argument("--unidade", dest="loja", help="Só esta unidade (código, ex.: 007) no modelo loja.")
     ap.add_argument("--cadastro", help="Cadastro de envio por departamento (padrão: data/input/departamentos.json).")
     ap.add_argument("--sem-ia", action="store_true", help="Não gera o briefing de IA (diretoria)")
     ap.add_argument("--reusar-ia", action="store_true",
@@ -54,7 +58,7 @@ def _rel_bandeiras(df, data_ref) -> dict:
     return saida
 
 
-def gerar_diretoria(df, df_dpto, data_ref, args) -> dict | None:
+def gerar_diretoria(df, df_dpto, data_ref, args, dest=None) -> dict | None:
     rel = metrics.calcular_relatorio(df, data_ref, df_dpto)
 
     pasta_hist = config.OUTPUT_DIR / "historico"
@@ -100,10 +104,13 @@ def gerar_diretoria(df, df_dpto, data_ref, args) -> dict | None:
     print(f"Imagem para WhatsApp: {img}")
     sinais.salvar_snapshot(pasta_hist, data_ref, rel)
     print(f"E-mail gerado: {config.OUTPUT_DIR / 'email.html'}")
-    destinatarios = [e.strip() for e in os.environ.get("EMAILS_DIRETORIA", "").split(",") if e.strip()]
+    if dest is not None:  # tabela dim_email_relatorio: VENDA sem codigo de unidade = rede toda
+        para = dest.rede_toda
+    else:
+        para = [e.strip() for e in os.environ.get("EMAILS_DIRETORIA", "").split(",") if e.strip()]
     return {
         "modelo": "diretoria",
-        "para": destinatarios,
+        "para": para,
         "assunto": f"Gestão de resultados - {data_ref:%d/%m/%Y}",
         "corpo_html": str(config.OUTPUT_DIR / "email.html"),
         "anexos": [str(pdf)],
@@ -111,24 +118,44 @@ def gerar_diretoria(df, df_dpto, data_ref, args) -> dict | None:
     }
 
 
-def gerar_compradores(df, df_dpto, data_ref, args) -> list[dict]:
-    """Um PDF + corpo de e-mail por comprador (sem IA). Retorna os itens do manifesto."""
-    if df_dpto is None:
-        raise SystemExit("A base fato_gestao_diaria_loja_dpto.parquet é necessária para o relatório do comprador.")
+# Departamentos que nao recebem relatorio proprio (Servicos, Tabacaria, Insumos, Almoxarifado)
+DEPARTAMENTOS_SEM_RELATORIO = {"114", "115", "198", "199"}
+
+
+def _lista_departamentos(df_dpto, args, dest) -> list:
+    """Departamentos a gerar. Com a tabela de destinatarios: COMPRADOR com codigo recebe o seu departamento e
+    COMPRADOR sem codigo ("F") recebe todos. Sem a tabela: cadastro departamentos.json."""
+    if dest is not None and not args.cadastro:
+        ativos = {str(x) for x in df_dpto[compradores.COL_DEPTO].dropna().unique()}
+        ids = set(dest.por_departamento) | (set(compradores.NOMES_DEPTO) if dest.todos_departamentos else set())
+        ids -= DEPARTAMENTOS_SEM_RELATORIO
+        sem_dados = sorted(i for i in ids if i not in ativos)
+        if sem_dados:
+            print(f"Departamentos sem dados na base (ignorados): {', '.join(sem_dados)}")
+        return [compradores.Comprador(i, dest.emails_do_departamento(i)) for i in sorted(ids) if i in ativos]
     arq = Path(args.cadastro) if args.cadastro else config.INPUT_DIR / "departamentos.json"
     if not arq.exists() and not args.cadastro:
         arq = config.INPUT_DIR / "compradores.json"  # formato antigo
-    lista = compradores.carregar_compradores(arq)
+    return compradores.carregar_compradores(arq)
+
+
+def gerar_compradores(df, df_dpto, data_ref, args, dest=None) -> list[dict]:
+    """Um PDF + corpo de e-mail por departamento (sem IA). Retorna os itens do manifesto."""
+    if df_dpto is None:
+        raise SystemExit("A base fato_gestao_diaria_loja_dpto.parquet é necessária para o relatório do comprador.")
+    lista = _lista_departamentos(df_dpto, args, dest)
     if args.comprador:
         filtro = args.comprador.lower()
         lista = [c for c in lista if filtro in c.nome.lower() or filtro == c.slug or filtro == c.depto_id]
     if not lista:
-        raise SystemExit("Nenhum departamento encontrado no cadastro.")
+        raise SystemExit("Nenhum departamento encontrado para gerar.")
     itens = []
+    bandeira_de = bandeiras_por_unidade(config.DIM_DIR / "dim_unidade.parquet")
     for c in lista:
         pasta = config.OUTPUT_DIR / "departamentos" / c.slug
         rel = relatorio_comprador.calcular(df, df_dpto, data_ref, c)
-        html = relatorio_comprador.gerar_html(rel, data_ref, c)
+        rel_band = relatorio_comprador.calcular_bandeiras(df, df_dpto, data_ref, c, bandeira_de)
+        html = relatorio_comprador.gerar_html(rel, data_ref, c, rel_band)
         pdf = render.gerar_pdf(html, pasta / f"gestao_{c.slug}_{data_ref:%Y%m%d}.pdf")
         corpo = pasta / "email.html"
         corpo.write_text(relatorio_comprador.gerar_email(rel, data_ref, c), encoding="utf-8")
@@ -194,6 +221,36 @@ def gerar_unidades(df, df_dpto, data_ref) -> list[dict]:
     return itens
 
 
+def gerar_lojas(df, df_dpto, data_ref, args, dest) -> list[dict]:
+    """Um PDF (4 paginas) + e-mail por loja, para quem so recebe a propria loja (VENDA com codigo de unidade)."""
+    if dest is None or not dest.por_unidade:
+        raise SystemExit("Nenhuma loja com destinatário: a tabela dim_email_relatorio.parquet não foi encontrada "
+                         "ou não tem ACOMPANHAMENTO VENDA com código de unidade.")
+    novas = metrics.identificar_lojas_novas(df, data_ref.year)
+    bandeira_de = bandeiras_por_unidade(config.DIM_DIR / "dim_unidade.parquet")
+    alvos = {c: e for c, e in dest.por_unidade.items() if not args.loja or c == args.loja.zfill(3)}
+    if not alvos:
+        raise SystemExit(f"Unidade {args.loja} sem destinatário na tabela.")
+    itens = []
+    for cod, emails in alvos.items():
+        pasta = config.OUTPUT_DIR / "lojas" / cod
+        rel = relatorio_loja.calcular(df, df_dpto, data_ref, cod, novas)
+        html = relatorio_loja.gerar_html(rel, data_ref, cod, bandeira_de.get(cod), novas)
+        pdf = render.gerar_pdf(html, pasta / f"gestao_{cod}_{data_ref:%Y%m%d}.pdf")
+        corpo = pasta / "email.html"
+        corpo.write_text(relatorio_loja.gerar_email(rel, data_ref, cod, novas), encoding="utf-8")
+        print(f"[{cod} - {unidades.UNIDADES[cod]}] PDF: {pdf}")
+        itens.append({
+            "modelo": "loja",
+            "unidade": f"{cod} - {unidades.UNIDADES[cod]}",
+            "para": emails,
+            "assunto": f"Acompanhamento da unidade {cod} - {unidades.UNIDADES[cod]} - {data_ref:%d/%m/%Y}",
+            "corpo_html": str(corpo),
+            "anexos": [str(pdf)],
+        })
+    return itens
+
+
 def _corpo_padrao(item: dict) -> str:
     """Corpo simples para envios sem e-mail proprio (relatorios por unidade e consolidado)."""
     return (
@@ -233,14 +290,25 @@ def main():
     arq_dpto = config.FATO_DIR / "fato_gestao_diaria_loja_dpto.parquet"
     df_dpto = extract.load_data(arq_dpto) if arq_dpto.exists() else None
 
+    dest = destinatarios.carregar()
+    if dest is None:
+        print(f"Aviso: {destinatarios.ARQUIVO} não encontrado em {config.DIM_DIR}; usando EMAILS_DIRETORIA e departamentos.json.")
+    else:
+        print(f"Destinatários: {len(dest.rede_toda)} da rede toda, {len(dest.por_unidade)} lojas, "
+              f"{len(dest.por_departamento)} departamentos (+{len(dest.todos_departamentos)} com todos).")
+        for aviso in dest.avisos:
+            print(f"Aviso (destinatários): {aviso}")
+
     manifesto = []
     if args.modelo in ("diretoria", "todos"):
-        item = gerar_diretoria(df, df_dpto, data_ref, args)
+        item = gerar_diretoria(df, df_dpto, data_ref, args, dest)
         if item:
             manifesto.append(item)
     if args.modelo in ("departamento", "comprador", "todos") and not args.ver_sinais:
-        manifesto += gerar_compradores(df, df_dpto, data_ref, args)
-    if args.modelo in ("unidade", "todos") and not args.ver_sinais:
+        manifesto += gerar_compradores(df, df_dpto, data_ref, args, dest)
+    if args.modelo in ("loja", "todos") and not args.ver_sinais:
+        manifesto += gerar_lojas(df, df_dpto, data_ref, args, dest)
+    if args.modelo == "unidade" and not args.ver_sinais:
         manifesto += gerar_unidades(df, df_dpto, data_ref)
     if manifesto:
         manifesto = _finalizar_manifesto(manifesto)

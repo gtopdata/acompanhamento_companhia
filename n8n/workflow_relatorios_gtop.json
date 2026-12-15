@@ -22,7 +22,7 @@
         "sendQuery": true,
         "queryParameters": {
           "parameters": [
-            { "name": "modelo", "value": "diretoria" }
+            { "name": "modelo", "value": "todos" }
           ]
         },
         "sendHeaders": true,
@@ -117,7 +117,7 @@
     },
     {
       "parameters": {
-        "content": "## Antes de ativar\n1. Troque `TROQUE_PELO_API_TOKEN` (nos 2 nós HTTP) pelo valor de API_TOKEN do .env.\n2. Escolha a credencial SMTP no nó 'Enviar e-mail' e ajuste o remetente.\n3. Primeiro envio: deixe EMAIL_TESTE preenchido no .env (tudo vai só para o seu e-mail).\n4. Para enviar todos os relatórios, troque o parâmetro `modelo` de `diretoria` para `todos`.",
+        "content": "## Antes de ativar\n1. Troque `TROQUE_PELO_API_TOKEN` (nos 2 nós HTTP) pelo valor de API_TOKEN do .env.\n2. Escolha a credencial SMTP no nó 'Enviar e-mail' e ajuste o remetente.\n3. Primeiro envio: deixe EMAIL_TESTE preenchido no .env (tudo vai só para o seu e-mail).\n4. `modelo = todos` envia a diretoria (rede toda), os departamentos e as lojas, conforme a tabela dim_email_relatorio. Para só a diretoria, use `diretoria`.",
         "height": 200,
         "width": 420
       },

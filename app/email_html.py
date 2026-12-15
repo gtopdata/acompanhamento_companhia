@@ -59,7 +59,7 @@ def _tabela(
 
 
 # ------------------------------------------------------------------- blocos
-def _resultados(rel: dict[str, Periodo], data_ref: date) -> str:
+def _resultados(rel: dict[str, Periodo], data_ref: date, loja_unica: bool = False, loja_nova: bool = False) -> str:
     d = data_ref.strftime("%d/%m")
     nomes = {
         "dia": f"Dia anterior ({d})",
@@ -76,12 +76,20 @@ def _resultados(rel: dict[str, Periodo], data_ref: date) -> str:
             f"{_cell(f.moeda_compacta(t.meta))}"
             f"{_ating(t.atingimento)}"
             f"{_sinal(t.vs_ano_anterior, f.percentual(t.vs_ano_anterior, True))}"
-            f"{_sinal(m.vs_ano_anterior, f.percentual(m.vs_ano_anterior, True))}</tr>"
+            + ("" if loja_unica else f"{_sinal(m.vs_ano_anterior, f.percentual(m.vs_ano_anterior, True))}")
+            + "</tr>"
         )
     mes = rel["mes"]
     novas = ", ".join(
         f"{c} - {n}" for c, n, i in mes.unidades if c in mes.lojas_novas and (i.venda or i.meta)
     )
+    if loja_unica:
+        return _tabela(
+            "Resultado do período",
+            ["Período", "Vendas", "Meta até a data", "% da meta", "vs. 2025"],
+            linhas,
+            "Loja nova (não operava desde janeiro de 2025): o comparativo com 2025 pode não ser equivalente." if loja_nova else "",
+        )
     return _tabela(
         "Resultado do período",
         ["Período", "Vendas", "Meta até a data", "% da meta", "vs. 2025 (todas as lojas)", "vs. 2025 (mesmas lojas)"],
@@ -313,3 +321,19 @@ def montar_email_comprador(rel: dict[str, Periodo], data_ref: date, comprador, l
     corpo = f"{resumo}{_resultados(rel, data_ref)}{_tabela_unidades(rel)}{destaque}"
     rodape = "O relatório completo (dia, mês e ano por unidade) segue em anexo em PDF."
     return _moldura(d, f"Departamento: {escape(comprador.nome)}", corpo, rodape, logo_uri)
+
+
+def montar_email_unidade(rel: dict[str, Periodo], data_ref: date, cod: str, nome: str, loja_nova: bool = False,
+                         logo_uri: str | None = None) -> str:
+    """E-mail de quem recebe so uma loja: mini-resumo da propria loja, sem IA e sem dados de outras lojas."""
+    d = data_ref.strftime("%d/%m/%Y")
+    mes = rel["mes"].total
+    resumo = (
+        f'<div style="font-size:14px;color:#33415c;line-height:1.55;margin-top:16px">'
+        f"Bom dia. Segue o acompanhamento da unidade <b>{escape(cod)} - {escape(nome)}</b>: "
+        f"no mês, {f.percentual(mes.atingimento)} da meta acumulada até {d}.</div>"
+    )
+    deptos = _tabela_departamentos(rel) if rel["mes"].grupos else ""
+    corpo = f"{resumo}{_resultados(rel, data_ref, loja_unica=True, loja_nova=loja_nova)}{deptos}"
+    rodape = "O relatório da unidade (resumo e departamentos, em dia, mês e ano) segue em anexo em PDF."
+    return _moldura(d, f"Unidade: {escape(cod)} - {escape(nome)}", corpo, rodape, logo_uri)

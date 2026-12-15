@@ -23,7 +23,7 @@ from app import config
 
 RAIZ = Path(__file__).resolve().parent
 TOKEN = os.environ.get("API_TOKEN", "")
-MODELOS = {"diretoria", "departamento", "unidade", "todos"}
+MODELOS = {"diretoria", "departamento", "loja", "unidade", "todos"}
 TIMEOUT_GERACAO = int(os.environ.get("TIMEOUT_GERACAO", "1500"))  # segundos
 
 app = FastAPI(title="Relatórios GTOP", docs_url=None, redoc_url=None)

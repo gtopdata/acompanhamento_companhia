@@ -1,0 +1,116 @@
+{
+  "name": "Relatórios GTOP - aviso de falha",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "b2000000-0000-4000-8000-000000000001",
+      "name": "Quando houver falha",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Traduz o erro técnico do n8n em um aviso claro (e-mail HTML + texto para Telegram).\nconst d = $input.first().json || {};\nconst ex = d.execution || {};\nconst wf = d.workflow || {};\nconst err = ex.error || {};\nconst etapa = ex.lastNodeExecuted || 'não identificada';\nconst tecnico = (String(err.message || 'sem mensagem') + (err.description ? ' - ' + err.description : '')).slice(0, 500);\nconst txt = (tecnico + ' ' + etapa).toLowerCase();\nconst url = ex.url || '';\nconst quando = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });\n\nconst CASOS = [\n  { re: /enviar e-?mail|eauth|smtp|invalid login/, cor: '#c77d0a',\n    titulo: 'O relatório foi gerado, mas o e-mail não foi enviado',\n    o_que: 'A geração funcionou, porém o envio pelo servidor de e-mail falhou. Os destinatários ainda não receberam o relatório.',\n    fazer: ['Confira a credencial SMTP do nó \"Enviar e-mail\" (usuário, senha, servidor e porta).',\n            'Depois de corrigir, execute o workflow de novo. Será gerado outro relatório (custo de cerca de R$ 0,05 da IA).'] },\n  { re: /\\b412\\b|desatualizada|precondition/, cor: '#c77d0a',\n    titulo: 'Base de dados ainda não atualizada',\n    o_que: 'O serviço recusou gerar o relatório porque os arquivos do coordenador não foram atualizados hoje. Nenhum e-mail foi enviado, de propósito, para não mandar números de outro dia.',\n    fazer: ['Confirme com o coordenador se a carga das bases já terminou.',\n            'Com as bases atualizadas, abra a execução e clique em executar novamente (ou rode o workflow manualmente).'] },\n  { re: /\\b409\\b|conflict/, cor: '#c77d0a',\n    titulo: 'Já existe uma geração em andamento',\n    o_que: 'O serviço de relatórios já estava processando outra geração e não aceitou uma segunda ao mesmo tempo.',\n    fazer: ['Aguarde alguns minutos e confira se algum teste manual não estava rodando.',\n            'Se nada estiver rodando, execute o workflow de novo.'] },\n  { re: /\\b40[13]\\b|unauthorized|forbidden/, cor: '#b83a47',\n    titulo: 'Token da API não foi aceito',\n    o_que: 'O serviço de relatórios recusou o acesso do n8n. O relatório não foi gerado.',\n    fazer: ['Nos nós \"Gerar relatórios\" e \"Baixar PDF\", confira se o valor de X-API-Token é igual ao API_TOKEN do arquivo .env do servidor.',\n            'Se o .env foi alterado, rode \"docker compose up -d\" no servidor.'] },\n  { re: /econnrefused|enotfound|eai_again|econnreset|socket hang up|getaddrinfo|could not be reached|not reachable/, cor: '#b83a47',\n    titulo: 'Serviço de relatórios indisponível',\n    o_que: 'O n8n não conseguiu falar com o serviço de relatórios. O relatório não foi gerado.',\n    fazer: ['No servidor, rode \"docker compose ps\": o container relatorios deve estar Up (healthy).',\n            'Veja os registros com \"docker compose logs --tail 50 relatorios\".',\n            'Se estiver parado, rode \"docker compose up -d\" e execute o workflow de novo.'] },\n  { re: /etimedout|esockettimedout|timed out|timeout/, cor: '#c77d0a',\n    titulo: 'A geração demorou mais que o esperado',\n    o_que: 'O serviço não respondeu dentro do tempo limite. Pode ter sido lentidão da IA ou do compartilhamento de dados.',\n    fazer: ['Veja os registros com \"docker compose logs --tail 50 relatorios\" no servidor.',\n            'Execute o workflow novamente. Se repetir, confira a montagem da pasta do BI.'] },\n  { re: /\\b5\\d\\d\\b|internal server error/, cor: '#b83a47',\n    titulo: 'Erro ao gerar o relatório',\n    o_que: 'O serviço de relatórios encontrou um erro interno ao montar o relatório.',\n    fazer: ['No servidor, veja os registros com \"docker compose logs --tail 80 relatorios\" e procure a linha do erro.',\n            'Se o erro citar arquivo ou pasta não encontrada, confira a montagem do BI com \"ls /DKR/volumes/scripts/MOUNT-BI/analytics\".'] },\n];\nconst caso = CASOS.find(c => c.re.test(txt)) || {\n  cor: '#b83a47',\n  titulo: 'Falha na rotina de relatórios',\n  o_que: 'Algo inesperado interrompeu a rotina. Os relatórios podem não ter sido enviados.',\n  fazer: ['Abra a execução no n8n e veja em qual etapa ocorreu o erro.', 'Se precisar de ajuda, envie a mensagem técnica abaixo.'],\n};\n\nconst esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst passos = caso.fazer.map((p, i) => `<tr><td style=\"padding:3px 10px 3px 0;vertical-align:top;font-weight:700;color:#08254f\">${i + 1}.</td><td style=\"padding:3px 0;color:#33415c\">${esc(p)}</td></tr>`).join('');\nconst botao = url ? `<div style=\"margin-top:16px\"><a href=\"${esc(url)}\" style=\"display:inline-block;background:#08254f;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:10px 18px;border-radius:8px\">Abrir execução no n8n</a></div>` : '';\n\nconst html = `<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"></head>\n<body style=\"margin:0;background:#f3f6fb;font-family:'Segoe UI',Arial,sans-serif\">\n<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\"><tr><td align=\"center\" style=\"padding:20px 12px\">\n<table role=\"presentation\" width=\"600\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:600px;width:100%\">\n<tr><td style=\"background:#08254f;border-radius:12px 12px 0 0;padding:18px 24px\">\n<div style=\"display:inline-block;background:#1c4a8d;color:#e4ecff;font-size:10px;font-weight:700;letter-spacing:.8px;padding:3px 9px;border-radius:10px\">MENSAGEM AUTOMÁTICA · IA GTOP</div>\n<div style=\"font-size:11px;font-weight:700;color:#c3cfeb;letter-spacing:.4px;margin-top:10px\">GRUPO GTOP / ROTINA DE RELATÓRIOS</div>\n<div style=\"font-size:21px;font-weight:700;color:#ffffff;margin-top:4px\">Aviso de falha</div></td></tr>\n<tr><td style=\"background:#ffffff;border:1px solid #dde4f0;border-top:0;padding:22px 24px;border-radius:0 0 12px 12px\">\n<div style=\"border-left:5px solid ${caso.cor};padding:2px 0 2px 14px\">\n<div style=\"font-size:17px;font-weight:700;color:#08254f;line-height:1.35\">${esc(caso.titulo)}</div>\n<div style=\"font-size:13.5px;color:#33415c;line-height:1.55;margin-top:6px\">${esc(caso.o_que)}</div></div>\n<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"margin-top:18px;font-size:12.5px\">\n<tr><td style=\"padding:5px 0;color:#5f6f89;width:90px\">Quando</td><td style=\"padding:5px 0;color:#08254f;font-weight:600\">${esc(quando)}</td></tr>\n<tr><td style=\"padding:5px 0;color:#5f6f89\">Etapa</td><td style=\"padding:5px 0;color:#08254f;font-weight:600\">${esc(etapa)}</td></tr>\n<tr><td style=\"padding:5px 0;color:#5f6f89\">Workflow</td><td style=\"padding:5px 0;color:#08254f;font-weight:600\">${esc(wf.name || '-')}</td></tr></table>\n<div style=\"margin-top:18px;font-size:13px;font-weight:700;color:#08254f\">Como resolver</div>\n<table role=\"presentation\" cellspacing=\"0\" cellpadding=\"0\" style=\"margin-top:6px;font-size:13px;line-height:1.5\">${passos}</table>\n${botao}\n<div style=\"margin-top:20px;font-size:11px;color:#5f6f89;font-weight:700;letter-spacing:.3px\">MENSAGEM TÉCNICA</div>\n<div style=\"margin-top:4px;background:#f3f6fb;border:1px solid #dde4f0;border-radius:6px;padding:9px 12px;font-family:Consolas,'Courier New',monospace;font-size:11.5px;color:#33415c;word-break:break-word\">${esc(tecnico)}</div>\n</td></tr></table></td></tr></table></body></html>`;\n\nconst texto = [\n  '⚠️ Falha na rotina de relatórios GTOP', '',\n  caso.titulo, caso.o_que, '',\n  'Etapa: ' + etapa,\n  'Quando: ' + quando, '',\n  'Como resolver:',\n  ...caso.fazer.map((p, i) => (i + 1) + '. ' + p),\n  ...(url ? ['', 'Execução: ' + url] : []),\n].join('\\n');\n\nreturn [{ json: { assunto: 'Falha na rotina de relatórios GTOP: ' + caso.titulo, html, texto } }];\n"
+      },
+      "id": "b2000000-0000-4000-8000-000000000002",
+      "name": "Explicar o erro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "relatorios@SEUDOMINIO.com.br",
+        "toEmail": "edgar.souza@redetop.com.br",
+        "subject": "={{ $json.assunto }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000003",
+      "name": "Avisar por e-mail",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        480,
+        -80
+      ],
+      "credentials": {}
+    },
+    {
+      "parameters": {
+        "chatId": "SEU_ID_DO_TELEGRAM",
+        "text": "={{ $json.texto }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000004",
+      "name": "Avisar no Telegram (ativar depois)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        100
+      ],
+      "disabled": true,
+      "credentials": {}
+    },
+    {
+      "parameters": {
+        "content": "## Aviso de falha\nQuando o workflow de envio diário falhar, este fluxo explica o problema em português e avisa você.\n\n**Para usar**\n1. No nó 'Avisar por e-mail': escolha a credencial SMTP e ajuste remetente e destinatário.\n2. Telegram (opcional): crie a credencial com o token do bot, troque `SEU_ID_DO_TELEGRAM` pelo seu ID (use /meuid no bot) e ative o nó.\n3. No workflow 'Relatórios GTOP - envio diário' > Settings > **Error workflow**: escolha este.\n\nTeste: clique em *Execute workflow* aqui (o n8n gera um erro de exemplo).",
+        "height": 290,
+        "width": 460
+      },
+      "id": "b2000000-0000-4000-8000-000000000005",
+      "name": "Instruções",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -360
+      ]
+    }
+  ],
+  "connections": {
+    "Quando houver falha": {
+      "main": [
+        [
+          {
+            "node": "Explicar o erro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explicar o erro": {
+      "main": [
+        [
+          {
+            "node": "Avisar por e-mail",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Avisar no Telegram (ativar depois)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "active": false
+}
