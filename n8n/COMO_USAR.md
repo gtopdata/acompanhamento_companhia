@@ -86,3 +86,15 @@ Fica na pasta das dimensões (`dimensao_publica`). Colunas: `EMAIL`, `RELATORIO`
 - Linhas inválidas (unidade ou departamento que não existe, tipo de filtro trocado) são ignoradas e listadas como "Aviso (destinatários)" na saída da geração.
 
 - Relatório por departamento: 6 páginas (GTOP, Rede Top, Preceiro e dia/mês/ano por unidade). Servicos, Tabacaria, Insumos e Almoxarifado nao recebem relatorio proprio (lista `DEPARTAMENTOS_SEM_RELATORIO` em `gerar_relatorio.py`), mesmo para quem recebe "todos".
+
+## Anexo: acompanhamento comercial por unidade
+
+Os e-mails de venda levam um **segundo PDF** (layout do NPrinting, 1 página por loja):
+
+| Quem | Anexo 2 |
+|---|---|
+| Rede toda (diretoria) | `acompanhamento_comercial_AAAAMMDD.pdf`: 1 página por loja + página Total (33 páginas) |
+| Uma loja | `acompanhamento_comercial_007_AAAAMMDD.pdf`: só a página da loja |
+| Várias lojas | `acompanhamento_comercial_AAAAMMDD.pdf`: 1 página por loja dela |
+
+O workflow do n8n baixa os dois arquivos (nós "Baixar PDF 1" e "Baixar PDF 2") e anexa ambos; e-mails de departamento levam só 1. Use `--sem-nprinting` para gerar sem esse anexo (testes mais rápidos). Depende de `fato_gestao_diaria_dia.parquet` com o dia do ano anterior correspondente à data de referência; se faltar, aparece um aviso e o comparativo diário sai vazio.

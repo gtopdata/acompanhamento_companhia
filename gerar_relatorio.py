@@ -11,6 +11,7 @@ Uso:
     python gerar_relatorio.py --modelo loja --unidade 007   # so a loja 007
     python gerar_relatorio.py --modelo unidade   # acompanhamento comercial por unidade (NPrinting): 1 PDF por loja + consolidado
     python gerar_relatorio.py --modelo todos     # rotina diaria: diretoria + departamentos + lojas
+Diretoria e lojas levam em anexo tambem o acompanhamento comercial por unidade (1 pagina por loja); --sem-nprinting desliga.
 Destinatarios: tabela dim_email_relatorio.parquet (pasta das dimensoes). Sem ela, usa EMAILS_DIRETORIA e departamentos.json.
 Todo envio gerado e listado em data/output/manifesto.json (usado pelo n8n).
 EMAIL_TESTE=voce@empresa.com desvia todos os envios para esse(s) endereco(s) (primeiro envio).
@@ -35,6 +36,8 @@ def _argumentos():
                     help="Qual relatório gerar. Padrão: diretoria.")
     ap.add_argument("--departamento", "--comprador", dest="comprador",
                     help="Só este departamento (nome ou código). Padrão: todos do cadastro.")
+    ap.add_argument("--sem-nprinting", action="store_true",
+                    help="Não gera nem anexa o acompanhamento comercial por unidade (mais rápido para testes)")
     ap.add_argument("--unidade", dest="loja", help="Só esta unidade (código, ex.: 007) no modelo loja.")
     ap.add_argument("--cadastro", help="Cadastro de envio por departamento (padrão: data/input/departamentos.json).")
     ap.add_argument("--sem-ia", action="store_true", help="Não gera o briefing de IA (diretoria)")
@@ -222,6 +225,13 @@ def gerar_unidades(df, df_dpto, data_ref) -> list[dict]:
     return itens
 
 
+def _chave_grupo(cods: tuple) -> str:
+    """Nome de pasta/arquivo do conjunto de lojas: '007', '007-009-101' ou 'grupo_<hash>' (muitas lojas)."""
+    if len(cods) == 1:
+        return cods[0]
+    return "-".join(cods) if len(cods) <= 4 else "grupo_" + hashlib.md5("-".join(cods).encode()).hexdigest()[:8]
+
+
 def gerar_lojas(df, df_dpto, data_ref, args, dest) -> list[dict]:
     """Um PDF + e-mail por conjunto de lojas, para quem so recebe a(s) propria(s) loja(s).
 
@@ -237,9 +247,7 @@ def gerar_lojas(df, df_dpto, data_ref, args, dest) -> list[dict]:
         raise SystemExit(f"Unidade {args.loja} sem destinatário na tabela.")
     itens = []
     for cods, emails in grupos.items():
-        chave = cods[0] if len(cods) == 1 else (
-            "-".join(cods) if len(cods) <= 4 else "grupo_" + hashlib.md5("-".join(cods).encode()).hexdigest()[:8]
-        )
+        chave = _chave_grupo(cods)
         pasta = config.OUTPUT_DIR / "lojas" / chave
         rel = relatorio_loja.calcular(df, df_dpto, data_ref, cods, novas)
         html = relatorio_loja.gerar_html(rel, data_ref, cods, bandeira_de, novas)
@@ -259,6 +267,65 @@ def gerar_lojas(df, df_dpto, data_ref, args, dest) -> list[dict]:
             "anexos": [str(pdf)],
         })
     return itens
+
+
+def gerar_nprinting(df, df_dpto, data_ref, dest) -> dict | None:
+    """Acompanhamento comercial por unidade (1 pagina por loja), para anexar aos e-mails de venda.
+
+    Rede toda: o consolidado (1 pagina por loja + Total). Uma loja: so a pagina dela. Varias lojas: 1 PDF com
+    1 pagina por loja. Retorna {"consolidado": Path, "grupos": {(cods): Path}} ou None se faltar base."""
+    import pandas as pd
+    import pymupdf
+
+    arq_dia = config.FATO_DIR / "fato_gestao_diaria_dia.parquet"
+    if df_dpto is None or not arq_dia.exists():
+        print("Aviso: sem fato_gestao_diaria_dia/loja_dpto; o acompanhamento comercial por unidade não será anexado.")
+        return None
+    dia = nprinting.carregar_dia(arq_dia)
+    dia_ant = nprinting._mm_dd_anterior(data_ref)
+    if dia is None or not (dia["data"].dt.date == dia_ant).any():
+        print(f"Aviso: fato_gestao_diaria_dia não tem o dia {dia_ant:%d/%m/%Y}; "
+              "o comparativo diário com o ano anterior sairá vazio.")
+    arq_dim = config.DIM_DIR / "dim_unidade.parquet"
+    fontes = nprinting.Fontes(df, df_dpto, dia, pd.read_parquet(arq_dim) if arq_dim.exists() else None)
+    alvos = list(unidades.UNIDADES.items()) + [(None, "Total")]
+    paginas = [nprinting.pagina(nprinting.Visao(fontes, cod, data_ref), nome) for cod, nome in alvos]
+    pasta = config.OUTPUT_DIR / "unidades"
+    consolidado = render.gerar_pdf(
+        nprinting.documento(paginas), pasta / f"acompanhamento_comercial_{data_ref:%Y%m%d}.pdf"
+    )
+    print(f"Acompanhamento comercial por unidade (consolidado, {len(paginas)} páginas): {consolidado}")
+
+    origem = pymupdf.open(str(consolidado))
+    indice = {cod: k for k, (cod, _) in enumerate(alvos) if cod}
+    grupos = {}
+    for cods in (dest.grupos_de_lojas if dest else {}):
+        if len(cods) == 1:
+            destino = pasta / f"acompanhamento_comercial_{cods[0]}_{data_ref:%Y%m%d}.pdf"
+        else:
+            destino = pasta / "grupos" / _chave_grupo(cods) / f"acompanhamento_comercial_{data_ref:%Y%m%d}.pdf"
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        novo = pymupdf.open()
+        for c in cods:
+            novo.insert_pdf(origem, from_page=indice[c], to_page=indice[c])
+        novo.save(str(destino))
+        novo.close()
+        grupos[cods] = destino
+    origem.close()
+    return {"consolidado": consolidado, "grupos": grupos}
+
+
+def _anexar_nprinting(manifesto: list[dict], nprint: dict | None) -> None:
+    """Junta o acompanhamento por unidade ao e-mail da diretoria (consolidado) e aos de loja (paginas da(s) loja(s))."""
+    if not nprint:
+        return
+    for item in manifesto:
+        if item["modelo"] == "diretoria":
+            item["anexos"].append(str(nprint["consolidado"]))
+        elif item["modelo"] == "loja":
+            arq = nprint["grupos"].get(tuple(item.get("unidades", [])))
+            if arq:
+                item["anexos"].append(str(arq))
 
 
 def _corpo_padrao(item: dict) -> str:
@@ -323,6 +390,8 @@ def main():
         manifesto += gerar_lojas(df, df_dpto, data_ref, args, dest)
     if args.modelo == "unidade" and not args.ver_sinais:
         manifesto += gerar_unidades(df, df_dpto, data_ref)
+    if manifesto and args.modelo in ("diretoria", "loja", "todos") and not args.sem_nprinting and not args.ver_sinais:
+        _anexar_nprinting(manifesto, gerar_nprinting(df, df_dpto, data_ref, dest))
     if manifesto:
         manifesto = _finalizar_manifesto(manifesto)
         arq = config.OUTPUT_DIR / "manifesto.json"

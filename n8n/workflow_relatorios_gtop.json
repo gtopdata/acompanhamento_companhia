@@ -5,7 +5,10 @@
       "parameters": {
         "rule": {
           "interval": [
-            { "field": "cronExpression", "expression": "0 6 * * *" }
+            {
+              "field": "cronExpression",
+              "expression": "0 6 * * *"
+            }
           ]
         }
       },
@@ -13,7 +16,10 @@
       "name": "Todo dia às 06:00",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [0, 0]
+      "position": [
+        0,
+        0
+      ]
     },
     {
       "parameters": {
@@ -22,22 +28,33 @@
         "sendQuery": true,
         "queryParameters": {
           "parameters": [
-            { "name": "modelo", "value": "todos" }
+            {
+              "name": "modelo",
+              "value": "todos"
+            }
           ]
         },
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "X-API-Token", "value": "TROQUE_PELO_API_TOKEN" }
+            {
+              "name": "X-API-Token",
+              "value": "TROQUE_PELO_API_TOKEN"
+            }
           ]
         },
-        "options": { "timeout": 1800000 }
+        "options": {
+          "timeout": 1800000
+        }
       },
       "id": "a1000000-0000-4000-8000-000000000002",
       "name": "Gerar relatórios",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [240, 0]
+      "position": [
+        240,
+        0
+      ]
     },
     {
       "parameters": {
@@ -48,18 +65,28 @@
       "name": "Separar envios",
       "type": "n8n-nodes-base.splitOut",
       "typeVersion": 1,
-      "position": [480, 0]
+      "position": [
+        480,
+        0
+      ]
     },
     {
       "parameters": {
         "conditions": {
-          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
           "conditions": [
             {
               "id": "c1000000-0000-4000-8000-000000000001",
               "leftValue": "={{ $json.para.length }}",
               "rightValue": 0,
-              "operator": { "type": "number", "operation": "gt" }
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
             }
           ],
           "combinator": "and"
@@ -70,7 +97,10 @@
       "name": "Tem destinatário?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [720, 0]
+      "position": [
+        720,
+        0
+      ]
     },
     {
       "parameters": {
@@ -78,26 +108,38 @@
         "sendQuery": true,
         "queryParameters": {
           "parameters": [
-            { "name": "caminho", "value": "={{ $json.anexos[0] }}" }
+            {
+              "name": "caminho",
+              "value": "={{ $json.anexos[0] }}"
+            }
           ]
         },
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "X-API-Token", "value": "TROQUE_PELO_API_TOKEN" }
+            {
+              "name": "X-API-Token",
+              "value": "TROQUE_PELO_API_TOKEN"
+            }
           ]
         },
         "options": {
           "response": {
-            "response": { "responseFormat": "file", "outputPropertyName": "attachment_0" }
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "attachment_0"
+            }
           }
         }
       },
       "id": "a1000000-0000-4000-8000-000000000005",
-      "name": "Baixar PDF",
+      "name": "Baixar PDF 1",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [960, -80]
+      "position": [
+        960,
+        -80
+      ]
     },
     {
       "parameters": {
@@ -106,18 +148,23 @@
         "subject": "={{ $('Separar envios').item.json.assunto }}",
         "emailFormat": "html",
         "html": "={{ $('Separar envios').item.json.corpo_html_texto }}",
-        "options": { "attachments": "attachment_0" }
+        "options": {
+          "attachments": "={{ $('Separar envios').item.json.anexos.length > 1 ? 'attachment_0,attachment_1' : 'attachment_0' }}"
+        }
       },
       "id": "a1000000-0000-4000-8000-000000000006",
       "name": "Enviar e-mail",
       "type": "n8n-nodes-base.emailSend",
       "typeVersion": 2.1,
-      "position": [1200, -80],
+      "position": [
+        1420,
+        -80
+      ],
       "credentials": {}
     },
     {
       "parameters": {
-        "content": "## Antes de ativar\n1. Troque `TROQUE_PELO_API_TOKEN` (nos 2 nós HTTP) pelo valor de API_TOKEN do .env.\n2. Escolha a credencial SMTP no nó 'Enviar e-mail' e ajuste o remetente.\n3. Primeiro envio: deixe EMAIL_TESTE preenchido no .env (tudo vai só para o seu e-mail).\n4. `modelo = todos` envia a diretoria (rede toda), os departamentos e as lojas, conforme a tabela dim_email_relatorio. Para só a diretoria, use `diretoria`.",
+        "content": "## Antes de ativar\n1. Troque `TROQUE_PELO_API_TOKEN` (nos 3 nós HTTP: Gerar relatórios, Baixar PDF 1 e Baixar PDF 2) pelo valor de API_TOKEN do .env.\n2. Escolha a credencial SMTP no nó 'Enviar e-mail' e ajuste o remetente.\n3. Primeiro envio: deixe EMAIL_TESTE preenchido no .env (tudo vai só para o seu e-mail).\n4. `modelo = todos` envia a diretoria (rede toda), os departamentos e as lojas, conforme a tabela dim_email_relatorio. Para só a diretoria, use `diretoria`.",
         "height": 200,
         "width": 420
       },
@@ -125,29 +172,123 @@
       "name": "Instruções",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [0, -280]
+      "position": [
+        0,
+        -280
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://relatorios:8000/arquivo",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "caminho",
+              "value": "={{ $('Separar envios').item.json.anexos[1] ?? $('Separar envios').item.json.anexos[0] }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Token",
+              "value": "TROQUE_PELO_API_TOKEN"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "attachment_1"
+            }
+          }
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000008",
+      "name": "Baixar PDF 2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1180,
+        -80
+      ]
     }
   ],
   "connections": {
     "Todo dia às 06:00": {
-      "main": [[{ "node": "Gerar relatórios", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Gerar relatórios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Gerar relatórios": {
-      "main": [[{ "node": "Separar envios", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Separar envios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Separar envios": {
-      "main": [[{ "node": "Tem destinatário?", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Tem destinatário?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Tem destinatário?": {
       "main": [
-        [{ "node": "Baixar PDF", "type": "main", "index": 0 }],
+        [
+          {
+            "node": "Baixar PDF 1",
+            "type": "main",
+            "index": 0
+          }
+        ],
         []
       ]
     },
-    "Baixar PDF": {
-      "main": [[{ "node": "Enviar e-mail", "type": "main", "index": 0 }]]
+    "Baixar PDF 1": {
+      "main": [
+        [
+          {
+            "node": "Baixar PDF 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baixar PDF 2": {
+      "main": [
+        [
+          {
+            "node": "Enviar e-mail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
-  "settings": { "executionOrder": "v1", "timezone": "America/Sao_Paulo" },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
   "active": false
 }

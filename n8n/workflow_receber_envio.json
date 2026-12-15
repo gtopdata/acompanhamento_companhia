@@ -44,7 +44,7 @@
         "subject": "={{ $('Webhook').item.json.body.assunto }}",
         "emailFormat": "html",
         "html": "={{ $('Webhook').item.json.body.corpo_html_texto }}",
-        "options": { "attachments": "anexo" }
+        "options": { "attachments": "={{ $('Webhook').item.binary.anexo_2 ? 'anexo,anexo_2' : 'anexo' }}" }
       },
       "id": "b2000000-0000-4000-8000-000000000003",
       "name": "Enviar e-mail",

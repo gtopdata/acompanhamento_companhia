@@ -52,9 +52,10 @@ def _enviar_pelo_n8n(envios: list[dict]) -> None:
         raise SystemExit("Defina N8N_WEBHOOK_URL no .env (URL de produção do webhook do n8n).")
     for item in envios:
         files = {}
-        for caminho in item.get("anexos", [])[:1]:  # o workflow recebe 1 anexo por e-mail
+        for k, caminho in enumerate(item.get("anexos", [])[:2]):  # o workflow recebe ate 2 anexos: anexo e anexo_2
             arq = Path(caminho)
-            files["anexo"] = (arq.name, arq.read_bytes(), mimetypes.guess_type(arq.name)[0] or "application/pdf")
+            files["anexo" if k == 0 else "anexo_2"] = (
+                arq.name, arq.read_bytes(), mimetypes.guess_type(arq.name)[0] or "application/pdf")
         dados = {"para": ",".join(item["para"]), "assunto": item["assunto"],
                  "corpo_html_texto": item["corpo_html_texto"]}
         r = httpx.post(url, data=dados, files=files or None, headers={"X-Token": token}, timeout=120)
