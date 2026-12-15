@@ -16,6 +16,7 @@ Todo envio gerado e listado em data/output/manifesto.json (usado pelo n8n).
 EMAIL_TESTE=voce@empresa.com desvia todos os envios para esse(s) endereco(s) (primeiro envio).
 """
 import argparse
+import hashlib
 import json
 import os
 from datetime import date, datetime, timedelta
@@ -222,29 +223,38 @@ def gerar_unidades(df, df_dpto, data_ref) -> list[dict]:
 
 
 def gerar_lojas(df, df_dpto, data_ref, args, dest) -> list[dict]:
-    """Um PDF (4 paginas) + e-mail por loja, para quem so recebe a propria loja (VENDA com codigo de unidade)."""
-    if dest is None or not dest.por_unidade:
+    """Um PDF + e-mail por conjunto de lojas, para quem so recebe a(s) propria(s) loja(s).
+
+    Gerente de 1 loja: relatorio da loja. Gerente de varias: UM relatorio com o somatorio das lojas dele.
+    Pessoas com exatamente o mesmo conjunto de lojas dividem o mesmo relatorio (um e-mail, varios destinatarios)."""
+    if dest is None or not dest.grupos_de_lojas:
         raise SystemExit("Nenhuma loja com destinatário: a tabela dim_email_relatorio.parquet não foi encontrada "
                          "ou não tem ACOMPANHAMENTO VENDA com código de unidade.")
     novas = metrics.identificar_lojas_novas(df, data_ref.year)
     bandeira_de = bandeiras_por_unidade(config.DIM_DIR / "dim_unidade.parquet")
-    alvos = {c: e for c, e in dest.por_unidade.items() if not args.loja or c == args.loja.zfill(3)}
-    if not alvos:
+    grupos = {k: e for k, e in dest.grupos_de_lojas.items() if not args.loja or args.loja.zfill(3) in k}
+    if not grupos:
         raise SystemExit(f"Unidade {args.loja} sem destinatário na tabela.")
     itens = []
-    for cod, emails in alvos.items():
-        pasta = config.OUTPUT_DIR / "lojas" / cod
-        rel = relatorio_loja.calcular(df, df_dpto, data_ref, cod, novas)
-        html = relatorio_loja.gerar_html(rel, data_ref, cod, bandeira_de.get(cod), novas)
-        pdf = render.gerar_pdf(html, pasta / f"gestao_{cod}_{data_ref:%Y%m%d}.pdf")
+    for cods, emails in grupos.items():
+        chave = cods[0] if len(cods) == 1 else (
+            "-".join(cods) if len(cods) <= 4 else "grupo_" + hashlib.md5("-".join(cods).encode()).hexdigest()[:8]
+        )
+        pasta = config.OUTPUT_DIR / "lojas" / chave
+        rel = relatorio_loja.calcular(df, df_dpto, data_ref, cods, novas)
+        html = relatorio_loja.gerar_html(rel, data_ref, cods, bandeira_de, novas)
+        pdf = render.gerar_pdf(html, pasta / f"gestao_{chave}_{data_ref:%Y%m%d}.pdf")
         corpo = pasta / "email.html"
-        corpo.write_text(relatorio_loja.gerar_email(rel, data_ref, cod, novas), encoding="utf-8")
-        print(f"[{cod} - {unidades.UNIDADES[cod]}] PDF: {pdf}")
+        corpo.write_text(relatorio_loja.gerar_email(rel, data_ref, cods, novas), encoding="utf-8")
+        nomes = [f"{c} - {unidades.UNIDADES[c]}" for c in cods]
+        print(f"[{' + '.join(nomes)}] PDF: {pdf}")
         itens.append({
             "modelo": "loja",
-            "unidade": f"{cod} - {unidades.UNIDADES[cod]}",
+            "unidade": " + ".join(nomes),
+            "unidades": list(cods),
             "para": emails,
-            "assunto": f"Acompanhamento da unidade {cod} - {unidades.UNIDADES[cod]} - {data_ref:%d/%m/%Y}",
+            "assunto": (f"Acompanhamento da unidade {nomes[0]} - {data_ref:%d/%m/%Y}" if len(cods) == 1
+                        else f"Acompanhamento das suas {len(cods)} unidades - {data_ref:%d/%m/%Y}"),
             "corpo_html": str(corpo),
             "anexos": [str(pdf)],
         })
@@ -296,6 +306,9 @@ def main():
     else:
         print(f"Destinatários: {len(dest.rede_toda)} da rede toda, {len(dest.por_unidade)} lojas, "
               f"{len(dest.por_departamento)} departamentos (+{len(dest.todos_departamentos)} com todos).")
+        varias = sum(1 for k in dest.grupos_de_lojas if len(k) > 1)
+        if varias:
+            print(f"Gerentes com mais de uma loja: {varias} conjunto(s) (um e-mail com o somatório das lojas).")
         for aviso in dest.avisos:
             print(f"Aviso (destinatários): {aviso}")
 

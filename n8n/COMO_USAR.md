@@ -75,6 +75,7 @@ Fica na pasta das dimensões (`dimensao_publica`). Colunas: `EMAIL`, `RELATORIO`
 |---|---|---|
 | ACOMPANHAMENTO VENDA | `F` | `gestao_AAAAMMDD.pdf` completo (rede toda) + texto de IA |
 | ACOMPANHAMENTO VENDA | `F007` | só a unidade 007: PDF de 4 páginas (resumo da loja + departamentos da loja) e mini-resumo no e-mail, sem IA |
+| ACOMPANHAMENTO VENDA | `F007`, `F009`, ... (várias linhas da mesma pessoa) | **um** e-mail com o somatório das lojas dela: PDF de 7 páginas (resumo somado + tabela das unidades e dos departamentos em dia, mês e ano) |
 | ACOMPANHAMENTO COMPRADOR | `F101` | relatório do departamento 101 (rede toda) |
 | ACOMPANHAMENTO COMPRADOR | `F` | relatório de todos os departamentos |
 | ACOMPANHAMENTO MARGEM | qualquer | ignorado (é de outro projeto) |

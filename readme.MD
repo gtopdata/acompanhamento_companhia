@@ -20,7 +20,7 @@ No terminal, dentro da pasta do projeto:
 | `gerar_relatorio.py --ver-sinais` | Só mostra no terminal os números enviados à IA; não gera arquivos nem chama a API |
 | `gerar_relatorio.py --modelo departamento` | Um PDF (6 páginas: GTOP, Rede Top, Preceiro + dia/mês/ano por unidade) + e-mail para **cada departamento** (sem IA) |
 | `gerar_relatorio.py --modelo departamento --departamento bebidas` | Só o departamento Bebidas (nome ou código) |
-| `gerar_relatorio.py --modelo loja [--unidade 007]` | 1 PDF de 4 páginas por loja, para quem só recebe a própria loja |
+| `gerar_relatorio.py --modelo loja [--unidade 007]` | Quem recebe só a própria loja: PDF de 4 páginas (1 loja) ou 7 páginas com o somatório (gerente de várias lojas); 1 e-mail por pessoa/conjunto |
 | `gerar_relatorio.py --modelo todos` | Rotina diária: diretoria + departamentos + lojas (destinatários em `dim_email_relatorio.parquet`) |
 | `gerar_relatorio.py --modelo unidade` | Acompanhamento comercial por unidade (replica do NPrinting): consolidado de 33 páginas + 1 PDF por loja |
 | `--cadastro caminho.json` | Usa outro cadastro de envio por departamento (padrão `data/input/departamentos.json`) |

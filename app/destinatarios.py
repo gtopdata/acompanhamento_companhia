@@ -11,6 +11,7 @@ Colunas: EMAIL, RELATORIO, TIPO_FILTRO, FILTRO.
 Regras:
   VENDA  + "F"        -> relatorio completo (rede toda)
   VENDA  + "F007"     -> so a loja 007 (PDF proprio, sem dados de outras lojas)
+  VENDA  + varias lojas para a mesma pessoa -> UM relatorio com o somatorio das lojas dela
   COMPRADOR + "F101"  -> departamento 101 (rede toda)
   COMPRADOR + "F"     -> todos os departamentos
 """
@@ -33,6 +34,8 @@ REL_COMPRADOR = "ACOMPANHAMENTO COMPRADOR"
 class Destinatarios:
     rede_toda: list[str] = field(default_factory=list)  # VENDA sem codigo
     por_unidade: dict[str, list[str]] = field(default_factory=dict)  # VENDA com codigo de unidade
+    # (lojas da pessoa, em ordem) -> e-mails com exatamente esse conjunto: 1 relatorio por conjunto
+    grupos_de_lojas: dict[tuple, list[str]] = field(default_factory=dict)
     por_departamento: dict[str, list[str]] = field(default_factory=dict)  # COMPRADOR com codigo
     todos_departamentos: list[str] = field(default_factory=list)  # COMPRADOR sem codigo
     avisos: list[str] = field(default_factory=list)
@@ -65,6 +68,7 @@ def carregar(arquivo: Path | None = None) -> Destinatarios | None:
         raise SystemExit(f"{arq.name}: colunas ausentes: {', '.join(sorted(falta))}")
 
     d = Destinatarios()
+    pessoas: dict[str, list[str]] = {}  # e-mail -> lojas
     vistos_avisos = set()
 
     def avisar(msg: str) -> None:
@@ -92,6 +96,7 @@ def carregar(arquivo: Path | None = None) -> Destinatarios | None:
                 avisar(f"{email}: unidade {cod} não existe no cadastro (ignorado)")
             else:
                 d.por_unidade.setdefault(cod, []).append(email)
+                pessoas.setdefault(email, []).append(cod)
         else:
             if not cod:
                 d.todos_departamentos.append(email)
@@ -106,4 +111,7 @@ def carregar(arquivo: Path | None = None) -> Destinatarios | None:
     d.todos_departamentos = _unicos(d.todos_departamentos)
     d.por_unidade = {k: _unicos(v) for k, v in sorted(d.por_unidade.items())}
     d.por_departamento = {k: _unicos(v) for k, v in sorted(d.por_departamento.items())}
+    for email, lojas in pessoas.items():
+        d.grupos_de_lojas.setdefault(tuple(sorted(set(lojas))), []).append(email)
+    d.grupos_de_lojas = dict(sorted(d.grupos_de_lojas.items()))
     return d

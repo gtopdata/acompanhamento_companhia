@@ -1,6 +1,7 @@
 """monta o contexto das paginas e gera o PDF (Jinja2 + Chromium via Playwright)"""
 import base64
 import os
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -202,7 +203,11 @@ def _cartoes_unidades(p: Periodo):
 CART_TXT = "Cartão R$ = venda no cartão próprio; Repres. % = cartão ÷ venda da loja."
 
 
-def pagina_unidades(p: Periodo, data_ref: date, com_cupons: bool = True, subtitulo: str | None = None) -> dict:
+def pagina_unidades(p: Periodo, data_ref: date, com_cupons: bool = True, subtitulo: str | None = None,
+                    somente: set | None = None) -> dict:
+    """somente: codigos de unidade a exibir (gerente com varias lojas); padrao: todas."""
+    if somente is not None:
+        p = replace(p, unidades=[x for x in p.unidades if x[0] in somente])
     d = data_ref.strftime("%d/%m/%Y")
     cfg = {
         "dia": dict(titulo="Dia anterior | Unidades", acento="azul", sub=d,

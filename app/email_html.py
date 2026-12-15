@@ -337,3 +337,21 @@ def montar_email_unidade(rel: dict[str, Periodo], data_ref: date, cod: str, nome
     corpo = f"{resumo}{_resultados(rel, data_ref, loja_unica=True, loja_nova=loja_nova)}{deptos}"
     rodape = "O relatório da unidade (resumo e departamentos, em dia, mês e ano) segue em anexo em PDF."
     return _moldura(d, f"Unidade: {escape(cod)} - {escape(nome)}", corpo, rodape, logo_uri)
+
+
+def montar_email_lojas(rel: dict[str, Periodo], data_ref: date, lojas: list[tuple[str, str]],
+                       logo_uri: str | None = None) -> str:
+    """E-mail do gerente com varias lojas: somatorio das lojas dele, sem IA e sem dados de outras lojas."""
+    d = data_ref.strftime("%d/%m/%Y")
+    mes = rel["mes"].total
+    nomes = ", ".join(f"{escape(c)} - {escape(n)}" for c, n in lojas)
+    resumo = (
+        f'<div style="font-size:14px;color:#33415c;line-height:1.55;margin-top:16px">'
+        f"Bom dia. Segue o acompanhamento das <b>{len(lojas)} unidades</b> sob sua responsabilidade "
+        f"({nomes}), com os resultados somados: no mês, {f.percentual(mes.atingimento)} da meta acumulada "
+        f"até {d}.</div>"
+    )
+    deptos = _tabela_departamentos(rel) if rel["mes"].grupos else ""
+    corpo = f"{resumo}{_resultados(rel, data_ref)}{_tabela_unidades(rel, diretoria=True)}{deptos}"
+    rodape = "O relatório das suas unidades (somatório, por unidade e por departamento, em dia, mês e ano) segue em anexo em PDF."
+    return _moldura(d, f"{len(lojas)} unidades", corpo, rodape, logo_uri)
