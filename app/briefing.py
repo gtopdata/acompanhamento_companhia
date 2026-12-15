@@ -5,6 +5,7 @@ atencao com evidencia, hipotese e acao. Credenciais: variavel ANTHROPIC_API_KEY.
 """
 import json
 import os
+import time
 
 import anthropic
 
@@ -154,34 +155,47 @@ def montar_pedido(sinais: dict) -> str:
     )
 
 
+def _chamar(sinais: dict, esforco: str):
+    return anthropic.Anthropic().beta.messages.create(
+        model=MODELO,
+        max_tokens=20000,
+        thinking={"type": "adaptive"},
+        output_config={"effort": esforco, "format": {"type": "json_schema", "schema": SCHEMA}},
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
+        system=SYSTEM,
+        messages=[{"role": "user", "content": montar_pedido(sinais)}],
+    )
+
+
 def gerar_briefing(sinais: dict) -> dict | None:
-    """Chama a API. Retorna o briefing ou None se a IA falhar (o relatorio sai sem ele)."""
+    """Chama a API. Retorna o briefing ou None se a IA falhar (o relatorio sai sem ele).
+
+    Ate 2 tentativas: a segunda com menos esforco de raciocinio, que cobre o caso de a resposta ser cortada
+    (max_tokens) e falhas passageiras da API. O motivo de cada falha e impresso (aparece no log da geracao)."""
     if not os.environ.get("ANTHROPIC_API_KEY"):
         print("Briefing ignorado: ANTHROPIC_API_KEY nao definida.")
         return None
 
-    client = anthropic.Anthropic()
-    try:
-        resp = client.beta.messages.create(
-            model=MODELO,
-            max_tokens=16000,
-            thinking={"type": "adaptive"},
-            output_config={"effort": "high", "format": {"type": "json_schema", "schema": SCHEMA}},
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-            system=SYSTEM,
-            messages=[{"role": "user", "content": montar_pedido(sinais)}],
-        )
-        if resp.stop_reason == "refusal":
-            print(f"Briefing recusado pela API ({getattr(resp.stop_details, 'category', None)}).")
-            return None
-        texto = next(b.text for b in resp.content if b.type == "text")
-        briefing = json.loads(texto)
-        briefing["itens"] = briefing["itens"][:3]
-        briefing["descobertas"] = briefing.get("descobertas", [])[:2]
-        u = resp.usage
-        print(f"Briefing gerado ({resp.model}): {u.input_tokens} tokens in / {u.output_tokens} out")
-        return briefing
-    except (anthropic.APIError, StopIteration, ValueError, KeyError) as e:
-        print(f"Briefing nao gerado: {type(e).__name__}: {e}")
-        return None
+    for tentativa, esforco in enumerate(("high", "medium"), 1):
+        try:
+            resp = _chamar(sinais, esforco)
+            if resp.stop_reason == "refusal":
+                print(f"Briefing recusado pela API ({getattr(resp.stop_details, 'category', None)}).")
+                return None
+            if resp.stop_reason == "max_tokens":
+                print(f"Briefing nao gerado (tentativa {tentativa}): resposta cortada por limite de tokens "
+                      f"({resp.usage.output_tokens} tokens de saida).")
+                continue
+            texto = next(b.text for b in resp.content if b.type == "text")
+            briefing = json.loads(texto)
+            briefing["itens"] = briefing["itens"][:3]
+            briefing["descobertas"] = briefing.get("descobertas", [])[:2]
+            u = resp.usage
+            print(f"Briefing gerado ({resp.model}, tentativa {tentativa}): {u.input_tokens} tokens in / {u.output_tokens} out")
+            return briefing
+        except (anthropic.APIError, StopIteration, ValueError, KeyError) as e:
+            print(f"Briefing nao gerado (tentativa {tentativa}): {type(e).__name__}: {str(e)[:300]}")
+            if tentativa == 1:
+                time.sleep(5)
+    return None

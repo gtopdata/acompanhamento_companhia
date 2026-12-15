@@ -79,7 +79,10 @@ def gerar(
         raise HTTPException(status_code=504, detail="A geração excedeu o tempo limite")
     finally:
         _trava.release()
-    log = (proc.stdout + proc.stderr)[-4000:]
+    saida = proc.stdout + proc.stderr
+    # avisos importantes (ex.: falha da IA) primeiro, para nao se perderem no fim de um log longo
+    destaques = [ln for ln in saida.splitlines() if ln.startswith(("Briefing", "Aviso"))]
+    log = ("\n".join(destaques) + "\n---\n" if destaques else "") + saida[-3500:]
     arq = config.OUTPUT_DIR / "manifesto.json"
     if proc.returncode != 0 or not arq.exists():
         raise HTTPException(status_code=500, detail={"erro": "falha ao gerar os relatórios", "log": log})
