@@ -33,7 +33,8 @@
   .header .data { position: absolute; right: {{ 153 if logo_uri else 50 }}px; top: 31px; font-size: 20px; font-weight: 700; }
   .header .tag { position: absolute; right: {{ 153 if logo_uri else 50 }}px; top: 66px; font-size: 12px; color: #aab9dc; }
 
-  .subtitulo { position: absolute; left: 50px; top: 141px; font-size: 14px; color: var(--muted); }
+  .subtitulo { position: absolute; left: 50px; right: 50px; top: 141px; font-size: 14px; line-height: 16px; color: var(--muted); }
+  .subtitulo.longo { font-size: 12px; line-height: 15px; }
 
   .rodape { position: absolute; left: 50px; right: 50px; top: 869px; border-top: 1px solid var(--line); }
   .rodape span { position: absolute; top: 14px; font-size: 11px; color: var(--muted); }
@@ -134,7 +135,7 @@
     <div class="data">{{ data_cabecalho }}</div>
     <div class="tag">{{ tag }}</div>
   </div>
-  <div class="subtitulo">{{ pg.subtitulo }}</div>
+  <div class="subtitulo{% if pg.subtitulo|length > 150 %} longo{% endif %}">{{ pg.subtitulo }}</div>
 
   {% if pg.tipo == "resumo" %}
   <div class="resumo">

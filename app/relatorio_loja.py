@@ -26,9 +26,10 @@ def calcular(df_loja: pd.DataFrame, df_dpto: pd.DataFrame | None, data_ref: date
     return metrics.calcular_relatorio(base, data_ref, dpto, lojas_novas=lojas_novas)
 
 
-def _lista(cods: tuple, limite: int = 150) -> str:
+def _lista(cods: tuple, limite: int = 300) -> str:
+    """Todas as lojas, com nome (quebra em ate 2 linhas no subtitulo). Com muitas lojas, so os codigos."""
     texto = " · ".join(f"{c} - {UNIDADES[c]}" for c in cods)
-    return texto if len(texto) <= limite else texto[: limite - 1].rstrip(" ·-") + "…"
+    return texto if len(texto) <= limite else " · ".join(cods)
 
 
 def montar_paginas(rel: dict[str, Periodo], data_ref: date, cods: tuple, bandeira_de: dict,
