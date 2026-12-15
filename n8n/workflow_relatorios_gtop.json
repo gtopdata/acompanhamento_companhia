@@ -139,7 +139,8 @@
       "position": [
         960,
         -80
-      ]
+      ],
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -160,11 +161,12 @@
         1420,
         -80
       ],
-      "credentials": {}
+      "credentials": {},
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
-        "content": "## Antes de ativar\n1. Troque `TROQUE_PELO_API_TOKEN` (nos 3 nós HTTP: Gerar relatórios, Baixar PDF 1 e Baixar PDF 2) pelo valor de API_TOKEN do .env.\n2. Escolha a credencial SMTP no nó 'Enviar e-mail' e ajuste o remetente.\n3. Primeiro envio: deixe EMAIL_TESTE preenchido no .env (tudo vai só para o seu e-mail).\n4. `modelo = todos` envia a diretoria (rede toda), os departamentos e as lojas, conforme a tabela dim_email_relatorio. Para só a diretoria, use `diretoria`.",
+        "content": "## Antes de ativar\n1. Troque `TROQUE_PELO_API_TOKEN` (nos 3 nós HTTP: Gerar relatórios, Baixar PDF 1 e Baixar PDF 2) pelo valor de API_TOKEN do .env.\n2. Escolha a credencial SMTP no nó 'Enviar e-mail' e ajuste o remetente.\n3. Primeiro envio: deixe EMAIL_TESTE preenchido no .env (tudo vai só para o seu e-mail).\n4. `modelo = todos` envia a diretoria (rede toda), os departamentos e as lojas, conforme a tabela dim_email_relatorio. Para só a diretoria, use `diretoria`.\n5. Se um envio falhar, o fluxo segue para os próximos e, no fim, 'Avisar falhas por e-mail' manda UM resumo dos que falharam. Escolha a credencial SMTP também nele e ajuste o destinatário.",
         "height": 200,
         "width": 420
       },
@@ -214,7 +216,59 @@
       "position": [
         1180,
         -80
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Junta os envios que falharam em UM aviso (os demais e-mails ja foram enviados normalmente).\nconst itens = $input.all();\nconst esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst quando = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });\n\nconst falhas = itens.map((it, i) => {\n  let assunto = '(não identificado)', para = '';\n  try {\n    const o = $('Separar envios').itemMatching(i).json;\n    assunto = o.assunto || assunto;\n    para = (o.para || []).join(', ');\n  } catch (e) { /* sem como identificar o item: segue so com a mensagem */ }\n  const err = it.json && it.json.error;\n  const msg = typeof err === 'string' ? err : (err && (err.message || err.description)) || JSON.stringify(it.json || {});\n  return { assunto, para, msg: String(msg).slice(0, 300) };\n});\n\nconst linhas = falhas.map(f => `<tr>\n<td style=\"padding:8px 10px;border-bottom:1px solid #e8edf6;font-size:12.5px;color:#08254f;font-weight:600;vertical-align:top\">${esc(f.assunto)}</td>\n<td style=\"padding:8px 10px;border-bottom:1px solid #e8edf6;font-size:12px;color:#33415c;vertical-align:top\">${esc(f.para || '-')}</td>\n<td style=\"padding:8px 10px;border-bottom:1px solid #e8edf6;font-size:11.5px;color:#b83a47;font-family:Consolas,'Courier New',monospace;vertical-align:top\">${esc(f.msg)}</td></tr>`).join('');\n\nconst html = `<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"></head>\n<body style=\"margin:0;background:#f3f6fb;font-family:'Segoe UI',Arial,sans-serif\">\n<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\"><tr><td align=\"center\" style=\"padding:20px 12px\">\n<table role=\"presentation\" width=\"680\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:680px;width:100%\">\n<tr><td style=\"background:#08254f;border-radius:12px 12px 0 0;padding:18px 24px\">\n<div style=\"display:inline-block;background:#1c4a8d;color:#e4ecff;font-size:10px;font-weight:700;letter-spacing:.8px;padding:3px 9px;border-radius:10px\">MENSAGEM AUTOMÁTICA · IA GTOP</div>\n<div style=\"font-size:11px;font-weight:700;color:#c3cfeb;letter-spacing:.4px;margin-top:10px\">GRUPO GTOP / ROTINA DE RELATÓRIOS</div>\n<div style=\"font-size:21px;font-weight:700;color:#ffffff;margin-top:4px\">Envios que falharam</div></td></tr>\n<tr><td style=\"background:#ffffff;border:1px solid #dde4f0;border-top:0;padding:22px 24px;border-radius:0 0 12px 12px\">\n<div style=\"border-left:5px solid #c77d0a;padding:2px 0 2px 14px\">\n<div style=\"font-size:16px;font-weight:700;color:#08254f\">${falhas.length} e-mail(s) não foram enviados</div>\n<div style=\"font-size:13.5px;color:#33415c;line-height:1.55;margin-top:6px\">A rotina continuou e enviou os demais relatórios normalmente. Os envios abaixo precisam ser conferidos. Horário: ${esc(quando)}.</div></div>\n<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"margin-top:16px;border:1px solid #dde4f0;border-collapse:collapse\">\n<tr><th align=\"left\" style=\"background:#08254f;color:#fff;font-size:11px;padding:8px 10px\">E-mail (assunto)</th><th align=\"left\" style=\"background:#08254f;color:#fff;font-size:11px;padding:8px 10px\">Destinatários</th><th align=\"left\" style=\"background:#08254f;color:#fff;font-size:11px;padding:8px 10px\">Motivo</th></tr>\n${linhas}</table>\n<div style=\"margin-top:16px;font-size:12.5px;color:#33415c;line-height:1.5\">Causas comuns: endereço de e-mail inválido na tabela, anexo muito grande ou limite do servidor de e-mail. Corrija e reenvie apenas esses relatórios (por exemplo, com o <b>enviar_manifesto.py</b>).</div>\n</td></tr></table></td></tr></table></body></html>`;\n\nconst texto = ['⚠️ ' + falhas.length + ' e-mail(s) de relatório não foram enviados', '',\n  ...falhas.map(f => '- ' + f.assunto + (f.para ? ' → ' + f.para : '') + '\\n  ' + f.msg)].join('\\n');\n\nreturn [{ json: { assunto: 'Falha em ' + falhas.length + ' envio(s) de relatórios GTOP', html, texto } }];\n"
+      },
+      "id": "a1000000-0000-4000-8000-000000000009",
+      "name": "Resumir falhas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1660,
+        80
       ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "relatorios@SEUDOMINIO.com.br",
+        "toEmail": "edgar.souza@redetop.com.br",
+        "subject": "={{ $json.assunto }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000010",
+      "name": "Avisar falhas por e-mail",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1900,
+        20
+      ],
+      "credentials": {}
+    },
+    {
+      "parameters": {
+        "chatId": "SEU_ID_DO_TELEGRAM",
+        "text": "={{ $json.texto }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000011",
+      "name": "Avisar falhas no Telegram (ativar depois)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1900,
+        180
+      ],
+      "disabled": true,
+      "credentials": {}
     }
   ],
   "connections": {
@@ -279,6 +333,34 @@
         [
           {
             "node": "Enviar e-mail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar e-mail": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Resumir falhas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumir falhas": {
+      "main": [
+        [
+          {
+            "node": "Avisar falhas por e-mail",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Avisar falhas no Telegram (ativar depois)",
             "type": "main",
             "index": 0
           }

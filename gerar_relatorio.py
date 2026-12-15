@@ -376,6 +376,10 @@ def main():
         varias = sum(1 for k in dest.grupos_de_lojas if len(k) > 1)
         if varias:
             print(f"Gerentes com mais de uma loja: {varias} conjunto(s) (um e-mail com o somatório das lojas).")
+        extras = destinatarios.extras_rede_toda()
+        if extras:
+            dest.rede_toda = list(dict.fromkeys(dest.rede_toda + extras))
+            print(f"Destinatários fixos da rede toda (EMAILS_REDE_TODA_EXTRA): {len(extras)}.")
         for aviso in dest.avisos:
             print(f"Aviso (destinatários): {aviso}")
 

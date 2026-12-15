@@ -53,6 +53,15 @@ def _codigo(filtro) -> str:
     return re.sub(r"^F", "", str(filtro).strip().upper()).strip()
 
 
+def extras_rede_toda(var: str = "EMAILS_REDE_TODA_EXTRA") -> list[str]:
+    """E-mails fixos (variavel de ambiente, separados por virgula) que recebem so o relatorio da rede toda,
+    alem dos da tabela. Nao recebem departamento nem loja."""
+    import os
+
+    bruto = [e.strip().lower() for e in os.environ.get(var, "").split(",")]
+    return _unicos([e for e in bruto if "@" in e])
+
+
 def caminho_padrao() -> Path:
     return config.DIM_DIR / ARQUIVO
 
