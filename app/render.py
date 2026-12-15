@@ -129,7 +129,7 @@ def _cartao_resumo(titulo, datas, classe, p: Periodo, com_cupons: bool = True, l
         "desvio_tom": _sinal_tom(t.desvio_margem),
         "perda": f"R$ {f.inteiro(t.perda)}",
         "perda_pct": f.percentual(t.perda_pct),
-        "mostra_perda_pct": True,  # dia, mes e ano mostram Perda R$ e Perda %
+        "mostra_perda_pct": p.nome != "dia",
         "mostra_dctos": com_cupons,
         "modo_comprador": not com_cupons,  # margem e perdas no formato "R$ | %"
         **(_margem_lado_a_lado(t, p) if not com_cupons else {}),
