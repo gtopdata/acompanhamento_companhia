@@ -38,6 +38,7 @@ def montar_paginas(rel: dict[str, Periodo], data_ref: date, cods: tuple, bandeir
     periodo = {"dia": d, "mes": f"01/{data_ref:%m} a {d}", "ano": f"01/01 a {d}"}
     com_deptos = bool(rel["dia"].grupos)
     bandeiras = {bandeira_de.get(c) for c in cods}
+    tele = False if bandeiras == {"REDE TOP"} else None  # Rede Top nao trabalha com Tele-Vendas
     logo = render._logo_uri(LOGOS[next(iter(bandeiras))]) if len(bandeiras) == 1 and next(iter(bandeiras)) in LOGOS else None
 
     if len(cods) == 1:
@@ -45,8 +46,8 @@ def montar_paginas(rel: dict[str, Periodo], data_ref: date, cods: tuple, bandeir
         ident = f"Unidade {cod} - {UNIDADES[cod]}"
         paginas = [render.pagina_resumo(
             rel, data_ref, com_departamentos=com_deptos, marca=f"{cod} - {UNIDADES[cod]}", logo=logo,
-            subtitulo=f"{ident} | Metas e resultados sempre comparados dentro do mesmo período",
-            loja_unica=True, nota=NOTA_LOJA_NOVA if cod in lojas_novas else "",
+            subtitulo=ident,
+            loja_unica=True, nota=NOTA_LOJA_NOVA if cod in lojas_novas else "", tele=tele,
         )]
         if com_deptos:
             for nome in ("dia", "mes", "ano"):
@@ -56,7 +57,7 @@ def montar_paginas(rel: dict[str, Periodo], data_ref: date, cods: tuple, bandeir
         ident = f"{len(cods)} unidades"
         paginas = [render.pagina_resumo(
             rel, data_ref, com_departamentos=com_deptos, marca=ident, logo=logo,
-            subtitulo=f"Somatório das lojas: {_lista(cods)}",
+            subtitulo=f"Somatório das lojas: {_lista(cods)}", tele=tele,
         )]
         for nome in ("dia", "mes", "ano"):
             paginas.append(render.pagina_unidades(

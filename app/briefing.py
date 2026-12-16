@@ -51,6 +51,18 @@ fora disso. Com historico_proprio_disponivel_dias menor ou igual a 1, nao fale e
 Se perda_disponivel for falso, nao comente perdas.
 - Nao comente cupons/fluxo versus o ano anterior (a base de 2025 nao e comparavel nesse ponto).
 
+TELE-VENDAS (campo televendas e campos *_televendas / *_piso nas unidades): Tele-Vendas e venda de alto volume \
+e baixa margem, ja inclusa na venda total; so a bandeira Preceiro trabalha com ela. Ela distorce a leitura: uma \
+unidade pode bater muito a meta de venda e ficar com margem muito abaixo da meta so por causa do Tele-Vendas. \
+- Sempre que atingimento alto com margem baixa (ou margem negativa) coincidir com participacao relevante do \
+Tele-Vendas, SINALIZE que o Tele-Vendas explica parte do resultado e traga a leitura so do Piso \
+(margem_piso_pct e atingimento_piso) ao lado da total. Isso e relacao \
+visivel nos sinais, nao causa externa. Nunca trate esse caso como "catastrofe" de margem sem citar o Tele-Vendas.
+- Cite as participacoes e os valores exatamente como estao nos sinais; os dois tipos de venda se chamam "Piso" e "Televendas"; NUNCA use a palavra "loja" para se referir a venda Piso.
+- Se uma unidade nao tem Tele-Vendas relevante (ou o campo nao existe), nao mencione o assunto nela. \
+Se ha_televendas for falso, nao fale em Tele-Vendas.
+- Use o assunto nos itens ou nas descobertas quando for o que mais explica o dia; nao repita o que o resumo ja disse.
+
 LOJA NOVA (campo loja_nova): ha uma loja recem-inaugurada que a diretoria acompanha de perto \
 (sinais: loja_nova_em_acompanhamento). Preencha loja_nova TODOS OS DIAS enquanto ela existir nos sinais; \
 este bloco NAO esta sujeito a regra de nao repetir assunto. Regras:

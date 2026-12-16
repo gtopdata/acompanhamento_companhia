@@ -83,6 +83,46 @@
   .nota.neg { color: var(--neg); font-weight: 700; }
   .nota.pos { color: var(--pos); font-weight: 700; }
 
+
+  /* ---------- resumo com Tele-Vendas (cabecalho compacto, cartoes mais altos) ---------- */
+  .page.tele .header { height: 96px; }
+  .page.tele .header .bar { top: 22px; height: 52px; }
+  .page.tele .header .brand { top: 14px; font-size: 12px; }
+  .page.tele .header h1 { top: 32px; font-size: 28px; }
+  .page.tele .header .logo { top: 14px; width: 68px; height: 68px; }
+  .page.tele .header .logo img { width: 68px; height: 68px; }
+  .page.tele .header .data { top: 20px; font-size: 18px; }
+  .page.tele .header .tag { top: 50px; }
+  .page.tele .subtitulo { top: 108px; }
+  .page.tele .resumo { top: 152px; }
+  .page.sem-sub:not(.tele) .resumo { top: 150px; }
+  .page.tele .card { height: 700px; }
+  .page.tele .card .topo { height: 60px; padding-top: 11px; }
+  .page.tele .card .topo .d { margin-top: 4px; }
+  .page.tele .card .corpo { padding-top: 12px; }
+  .page.tele .card .grande { font-size: 32px; margin-top: 4px; }
+  .page.tele .card hr { margin: 7px 0 5px; }
+  .page.tele .card .linha { height: 22px; font-size: 13px; }
+  .page.tele .card .linha.meta { height: 22px; }
+  .page.tele .card .linha.ating { height: 34px; }
+  .page.tele .card .linha.ating .v { font-size: 26px; }
+  .page.tele .card .linha.saldo .v { font-size: 14px; }
+  .page.tele .card .reserva { height: 22px; }
+  .tele-bloco { margin-top: 6px; }
+  .tele-bloco .barra { display: flex; height: 8px; border-radius: 4px; overflow: hidden; gap: 3px; margin: 6px 0 6px; }
+  .tele-bloco .barra i { display: block; height: 100%; }
+  .tele-bloco .li { display: flex; justify-content: space-between; align-items: center; height: 21px; font-size: 13px; color: var(--muted); }
+  .tele-bloco .li .k { display: flex; align-items: center; gap: 8px; }
+  .tele-bloco .li .q { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+  .tele-bloco .li .v { color: var(--ink); font-weight: 700; }
+  .tele-bloco .li .v small { font-weight: 400; color: var(--muted); font-size: 11px; margin-left: 4px; }
+  .tele-bloco.margem .grande { font-size: 24px; margin-top: 2px; }
+  .grande.dupla { display: flex; justify-content: space-between; align-items: baseline; }
+  .grande.dupla .pm { font-size: 22px; }
+  .azul-c { background: var(--azul); } .azul-l { background: #b9ccff; }
+  .verde-agua-c { background: var(--verde-agua); } .verde-agua-l { background: #acd1d5; }
+  .roxo-c { background: var(--roxo); } .roxo-l { background: #cfc3e6; }
+
   .caixa { margin-top: 20px; background: var(--soft); border-radius: 14px; height: 91px; padding: 14px 18px; }
   .caixa .rot { font-size: 12px; }
   .caixa.azul .rot { color: var(--azul); }
@@ -126,7 +166,7 @@
 </head>
 <body>
 {% for pg in paginas %}
-<section class="page">
+<section class="page{% if pg.tele %} tele{% endif %}{% if pg.tipo == "resumo" and not pg.subtitulo %} sem-sub{% endif %}">
   <div class="header {{ pg.acento }}">
     <div class="bar"></div>
     <div class="brand">GRUPO GTOP  /  GESTÃO DE RESULTADOS</div>
@@ -135,7 +175,7 @@
     <div class="data">{{ data_cabecalho }}</div>
     <div class="tag">{{ tag }}</div>
   </div>
-  <div class="subtitulo{% if pg.subtitulo|length > 150 %} longo{% endif %}">{{ pg.subtitulo }}</div>
+  {% if pg.subtitulo %}<div class="subtitulo{% if pg.subtitulo|length > 150 %} longo{% endif %}">{{ pg.subtitulo }}</div>{% endif %}
 
   {% if pg.tipo == "resumo" %}
   <div class="resumo">
@@ -144,12 +184,32 @@
       <div class="card{% if c.modo_comprador %} comp{% endif %}">
         <div class="topo {{ c.classe }}"><div class="t">{{ c.titulo }}</div><div class="d">{{ c.datas }}</div></div>
         <div class="corpo">
-          <div class="rot">Venda realizada</div>
+          <div class="rot">Venda {{ "total " if c.tele }}realizada</div>
           <div class="grande">{{ c.venda }}</div>
+          {% if c.tele %}
+          <div class="tele-bloco">
+            <div class="barra"><i class="{{ c.classe }}-c" style="width:{{ c.tele_venda_larg_piso }}%"></i><i class="{{ c.classe }}-l" style="flex:1"></i></div>
+            <div class="li"><span class="k"><span class="q {{ c.classe }}-c"></span>Piso{{ c.tele_venda_pct_piso }}</span><span class="v">{{ c.tele_venda_piso }}</span></div>
+            <div class="li"><span class="k"><span class="q {{ c.classe }}-l"></span>Televendas{{ c.tele_venda_pct_tele }}</span><span class="v">{{ c.tele_venda_tele }}</span></div>
+          </div>
+          {% endif %}
           <hr>
           <div class="linha meta"><span>{{ c.meta_label }}</span><span class="v">{{ c.meta }}</span></div>
           <div class="linha ating"><span class="k">Atingimento</span><span class="v {{ c.ating_tom }}">{{ c.ating }}</span></div>
           <div class="linha saldo"><span>Saldo vs. meta</span><span class="v {{ c.saldo_tom }}">{{ c.saldo }}</span></div>
+          {% if c.tele %}
+          <hr>
+          <div class="tele-bloco margem">
+            <div class="rot">Margem total realizada</div>
+            <div class="grande dupla"><span>{{ c.tele_margem_total }}</span><span class="pm">{{ c.tele_margem_pct_total }}</span></div>
+            <div class="barra"><i class="{{ c.classe }}-c" style="width:{{ c.tele_margem_larg_piso }}%"></i><i class="{{ c.classe }}-l" style="flex:1"></i></div>
+            <div class="li"><span class="k"><span class="q {{ c.classe }}-c"></span>Piso{{ c.tele_margem_pct_piso }}</span><span class="v">{{ c.tele_margem_piso }} | {{ c.tele_taxa_piso }}</span></div>
+            <div class="li"><span class="k"><span class="q {{ c.classe }}-l"></span>Televendas{{ c.tele_margem_pct_tele }}</span><span class="v">{{ c.tele_margem_tele }} | {{ c.tele_taxa_tele }}</span></div>
+            <hr>
+            <div class="linha"><span>Meta de margem</span><span class="v">{{ c.tele_meta_margem }}</span></div>
+            <div class="linha"><span>Desvio de margem</span><span class="v {{ c.tele_desvio_tom }}">{{ c.tele_desvio_margem }}</span></div>
+          </div>
+          {% endif %}
           {% if c.modo_comprador %}
           {% if c.mostra_mesmas %}
           <div class="linha"><span>Var. % Vendas vs. 2025</span><span class="v {{ c.vs_tom }}">{{ c.vs }}</span></div>
@@ -167,9 +227,11 @@
           <div class="linha"><span>Perdas</span><span class="v">{{ c.perda }}{% if c.mostra_perda_pct %} &nbsp;|&nbsp; {{ c.perda_pct }}{% endif %}</span></div>
           {% else %}
           <hr>
+          {% if not c.tele %}
           <div class="linha"><span>Margem realizada</span><span class="v">{{ c.margem }}</span></div>
           <div class="linha"><span>Meta de margem</span><span class="v">{{ c.meta_margem }}</span></div>
           <div class="linha"><span>Desvio de margem</span><span class="v {{ c.desvio_tom }}">{{ c.desvio_margem }}</span></div>
+          {% endif %}
           {% if c.mostra_mesmas %}
           <div class="linha"><span>Dctos (Cupons / Notas)</span><span class="v">{{ c.cupons }}</span></div>
           <div class="linha"><span>Ticket médio</span><span class="v">{{ c.ticket }}</span></div>
@@ -177,11 +239,9 @@
           {% if c.mostra_mesmas_lojas %}<div class="linha"><span>Vendas vs. 2025 · mesmas lojas</span><span class="v {{ c.vs_mesmas_tom }}">{{ c.vs_mesmas }}</span></div>{% else %}<div class="reserva"></div>{% endif %}
           {% else %}<div class="reserva"></div><div class="reserva"></div><div class="reserva"></div><div class="reserva"></div>{% endif %}
           <hr>
-          <div class="linha"><span>Perdas R$</span><span class="v">{{ c.perda }}</span></div>
-          {% if c.mostra_perda_pct %}<div class="linha"><span>Perdas %</span><span class="v">{{ c.perda_pct }}</span></div>{% else %}<div class="reserva"></div>{% endif %}
+          <div class="linha"><span>Perdas {{ "R$ | %" if c.mostra_perda_pct else "R$" }}</span><span class="v">{{ c.perda }}{% if c.mostra_perda_pct %} | {{ c.perda_pct }}{% endif %}</span></div>
           <hr>
-          <div class="linha"><span>Cartão Próprio R$</span><span class="v">{{ c.cartao_proprio }}</span></div>
-          <div class="linha"><span>Cartão Próprio %</span><span class="v">{{ c.cartao_proprio_pct }}</span></div>
+          <div class="linha"><span>Cartão Próprio R$ | %</span><span class="v">{{ c.cartao_proprio }} | {{ c.cartao_proprio_pct }}</span></div>
           {% endif %}
         </div>
       </div>

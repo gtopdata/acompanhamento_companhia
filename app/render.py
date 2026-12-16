@@ -97,9 +97,51 @@ def _margem_lado_a_lado(t: Indicadores, p: Periodo) -> dict:
     }
 
 
-def _cartao_resumo(titulo, datas, classe, p: Periodo, com_cupons: bool = True, loja_unica: bool = False):
+def _pct_inteiro(frac) -> int:
+    return int(round((frac or 0) * 100))
+
+
+def _larg(frac: float) -> str:
+    """largura (%) da parte Loja na barra, limitada a 0-100 (a margem do Tele-Vendas pode ser negativa)"""
+    return f"{min(max(frac, 0.0), 1.0) * 100:.2f}"
+
+
+def _pct_ou_vazio(frac) -> str:
+    """'82%' (inteiro); vazio quando a fatia nao cabe em 0-100% (ex.: margem negativa do Tele-Vendas)"""
+    if frac is None or not 0 <= frac <= 1:
+        return ""
+    return f" {_pct_inteiro(frac)}%"
+
+
+def _bloco_tele(t: Indicadores) -> dict:
+    """Venda e margem divididas em Piso x Televendas, para o cartao do resumo (so quando ha Tele-Vendas)."""
+    return {
+        "tele_venda_pct_piso": _pct_ou_vazio(None if t.tele_pct is None else 1 - t.tele_pct),
+        "tele_venda_pct_tele": _pct_ou_vazio(t.tele_pct),
+        "tele_venda_larg_piso": _larg(1 - (t.tele_pct or 0)),
+        "tele_venda_piso": f"R$ {f.inteiro(t.venda_piso)}",
+        "tele_venda_tele": f"R$ {f.inteiro(t.venda_tele)}",
+        "tele_margem_total": f"R$ {f.inteiro(t.margem_valor)}",
+        "tele_margem_pct_piso": _pct_ou_vazio(None if t.margem_tele_pct is None else 1 - t.margem_tele_pct),
+        "tele_margem_pct_tele": _pct_ou_vazio(t.margem_tele_pct),
+        "tele_margem_larg_piso": _larg(1 - (t.margem_tele_pct or 0)),
+        "tele_margem_piso": f"R$ {f.inteiro(t.margem_piso_valor)}",
+        "tele_margem_tele": f"R$ {f.inteiro(t.margem_tele)}",
+        "tele_taxa_piso": f.percentual(t.margem_piso),
+        "tele_taxa_tele": f.percentual(t.margem_tele_taxa),
+        "tele_margem_pct_total": f.percentual(t.margem),
+        "tele_meta_margem": f"R$ {f.inteiro(t.meta_margem_valor)} | {f.percentual(t.meta_margem)}",
+        "tele_desvio_margem": f.pontos_percentuais(t.desvio_margem),
+        "tele_desvio_tom": _sinal_tom(t.desvio_margem),
+    }
+
+
+def _cartao_resumo(titulo, datas, classe, p: Periodo, com_cupons: bool = True, loja_unica: bool = False,
+                   com_tele: bool = False):
     t: Indicadores = p.total
     return {
+        "tele": com_tele,
+        **(_bloco_tele(t) if com_tele else {}),
         "titulo": titulo,
         "datas": datas,
         "classe": classe,
@@ -138,19 +180,23 @@ def _cartao_resumo(titulo, datas, classe, p: Periodo, com_cupons: bool = True, l
 
 def pagina_resumo(rel, data_ref: date, com_departamentos: bool, com_cupons: bool = True,
                   subtitulo: str | None = None, logo: str | None = None, marca: str | None = None,
-                  loja_unica: bool = False, nota: str | None = None) -> dict:
+                  loja_unica: bool = False, nota: str | None = None, tele: bool | None = None) -> dict:
     dia, mes, ano = rel["dia"], rel["mes"], rel["ano"]
     d = data_ref.strftime("%d/%m/%Y")
+    # Tele-Vendas: so aparece quando ha venda Tele-Vendas no recorte
+    # tele=False forca desligado (pagina da Rede Top, que nao trabalha com Tele-Vendas); None = automatico
+    com_tele = com_cupons and tele is not False and any(r.total.tem_tele for r in (dia, mes, ano))
     cartoes = [
-        _cartao_resumo("DIA ANTERIOR", d, "azul", dia, com_cupons, loja_unica),
-        _cartao_resumo("ACUMULADO DO MÊS", f"01/{data_ref:%m} a {d}", "verde-agua", mes, com_cupons, loja_unica),
-        _cartao_resumo("ACUMULADO DO ANO", f"01/01 a {d}", "roxo", ano, com_cupons, loja_unica),
+        _cartao_resumo("DIA ANTERIOR", d, "azul", dia, com_cupons, loja_unica, com_tele),
+        _cartao_resumo("ACUMULADO DO MÊS", f"01/{data_ref:%m} a {d}", "verde-agua", mes, com_cupons, loja_unica, com_tele),
+        _cartao_resumo("ACUMULADO DO ANO", f"01/01 a {d}", "roxo", ano, com_cupons, loja_unica, com_tele),
     ]
     return {
         "tipo": "resumo",
+        "tele": com_tele,
         "titulo": "Gestão do dia, mês e ano" + (f" | {marca}" if marca else ""),
         "logo": logo,
-        "subtitulo": subtitulo or "Três horizontes de gestão | Metas e resultados sempre comparados dentro do mesmo período",
+        "subtitulo": subtitulo if subtitulo is not None else "",
         "acento": "azul",
         "cartoes": cartoes,
         "nota_rodape": nota if nota is not None else "Mesmas lojas: exclui lojas novas ("
@@ -225,6 +271,12 @@ def pagina_unidades(p: Periodo, data_ref: date, com_cupons: bool = True, subtitu
     else:
         colunas = [cfg["meta"], cfg["venda"], "Ating.", "Saldo R$", "Cartão R$", "Repres. %", "Margem", "vs. 2025", "Dctos", "Ticket R$", "Perda R$", "Perda %"]
 
+    k_venda = colunas.index(cfg["venda"])
+    colunas.insert(k_venda + 1, "Tele R$")  # venda do Tele-Vendas (ja inclusa na Venda)
+
+    def _tele(i: Indicadores):
+        return _c(f.inteiro(i.venda_tele) if i.venda_tele else "-")
+
     linhas = []
     por_bandeira: dict = {}
     bandeira_de = bandeiras_por_unidade(config.DIM_DIR / "dim_unidade.parquet")
@@ -255,6 +307,7 @@ def pagina_unidades(p: Periodo, data_ref: date, com_cupons: bool = True, subtitu
             extra = [_c(f.pontos_percentuais(i.desvio_margem), _sinal_tom(i.desvio_margem)), vs, cupons, tk]
         else:
             extra = [vs, cupons, tk]
+        base.insert(2, _tele(i))
         celulas_un = base + extra + _perdas(i, dst_perda.get(cod, ""))
         por_bandeira.setdefault(bandeira_de.get(cod), []).append((cod, nome, i, celulas_un))
 
@@ -265,6 +318,7 @@ def pagina_unidades(p: Periodo, data_ref: date, com_cupons: bool = True, subtitu
             _c(f.saldo(i.saldo), "b " + _sinal_tom(i.saldo)),
             _c(f.inteiro(i.cartao)), _c(f.percentual(i.cartao_pct)), _c(f.percentual(i.margem)),
         ]
+        sub.insert(2, _tele(i))
         vs_s = _c(f.percentual(i.vs_ano_anterior, True), _sinal_tom(i.vs_ano_anterior))
         tk_s, cp_s = _c(f.ticket(i.ticket)), _c(f.inteiro(i.cupons))
         if p.nome == "dia":
@@ -288,7 +342,7 @@ def pagina_unidades(p: Periodo, data_ref: date, com_cupons: bool = True, subtitu
         for cod, nome, _, cel in itens_b:
             linhas.append({"unidade": f"{cod} - {nome}", "grupo": False, "celulas": cel})
 
-    nota1 = "Subtotais em azul por bandeira. Ordem fixa por código dentro de cada bandeira. Saldo = venda - meta do período. Cartão R$ = venda no cartão próprio; Repres. % = cartão ÷ venda da loja."
+    nota1 = "Tele R$ = venda do Tele-Vendas (inclusa na Venda). Subtotais em azul por bandeira. Saldo = venda - meta do período. Cartão R$ = venda no cartão próprio; Repres. % = cartão ÷ venda da loja."
     nota2 = {
         "dia": "Meta zero: atingimento e saldo não calculados. Dctos = Cupons / Notas; ticket = venda ÷ Dctos.",
         "mes": 'Desvio de margem = margem realizada - meta de margem, em pontos percentuais. Dctos = Cupons / Notas; ticket = venda ÷ Dctos. "-" indica meta ou base não disponível.',
@@ -303,7 +357,7 @@ def pagina_unidades(p: Periodo, data_ref: date, com_cupons: bool = True, subtitu
     legenda = ("Destaques entre as lojas (CDs fora): " + "; ".join(partes) + ".") if partes else ""
 
     if not com_cupons:  # relatorio por departamento: sem Dctos, Ticket e Cartao Proprio
-        fora = {k for k, h in enumerate(colunas) if h in ("Dctos", "Ticket R$", "Cartão R$", "Repres. %")}
+        fora = {k for k, h in enumerate(colunas) if h in ("Dctos", "Ticket R$", "Cartão R$", "Repres. %", "Tele R$")}
         colunas = [h for k, h in enumerate(colunas) if k not in fora]
         for ln in linhas:
             ln["celulas"] = [c for k, c in enumerate(ln["celulas"]) if k not in fora]
@@ -402,8 +456,8 @@ def montar_paginas(rel, data_ref: date, rel_bandeiras: dict | None = None) -> li
         if rel_bandeiras and chave in rel_bandeiras:
             paginas.append(pagina_resumo(
                 rel_bandeiras[chave], data_ref, com_departamentos=com_deptos, marca=nome,
-                logo=_logo_uri(arq_logo),
-                subtitulo=f"Bandeira {nome} | Metas e resultados sempre comparados dentro do mesmo período",
+                logo=_logo_uri(arq_logo), tele=chave != "REDE TOP",  # Rede Top nao trabalha com Tele-Vendas
+                subtitulo=f"Bandeira {nome}",
             ))
     for nome in ("dia", "mes", "ano"):
         paginas.append(pagina_unidades(rel[nome], data_ref))

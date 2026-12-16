@@ -15,6 +15,7 @@ from app.unidades import NAO_LOJAS, UNIDADES
 
 COL_UNIDADE = "%IdUnidade"
 COL_DEPTO = "%IdDepartamento"
+COL_TELE = "FlagTeleVendas"  # 1 = venda Tele-Vendas, 0 = Piso (loja); ausente nas bases antigas
 
 PERIODOS = {
     "dia": (1, 1),
@@ -61,6 +62,50 @@ class Indicadores:
     margem_ano_anterior: float | None = None
     cartao: float = 0.0  # venda no cartao proprio (R$)
     cupons_ano_anterior: float | None = None
+    venda_tele: float = 0.0  # parte da venda/margem que e Tele-Vendas (FlagTeleVendas = 1)
+    margem_tele: float = 0.0
+    meta_tele: float = 0.0  # parcela da meta de venda que esta nas linhas de Tele-Vendas
+
+    @property
+    def meta_piso(self) -> float:
+        return self.meta - self.meta_tele
+
+    @property
+    def atingimento_piso(self):
+        """atingimento so da Loja (piso): venda sem Tele-Vendas / meta sem Tele-Vendas"""
+        return _div(self.venda_piso, self.meta_piso)
+
+    @property
+    def tem_tele(self) -> bool:
+        return self.venda_tele > 0
+
+    @property
+    def venda_piso(self) -> float:
+        return self.venda - self.venda_tele
+
+    @property
+    def margem_piso_valor(self) -> float:
+        return self.margem_valor - self.margem_tele
+
+    @property
+    def tele_pct(self):
+        """participacao do Tele-Vendas na venda"""
+        return _div(self.venda_tele, self.venda)
+
+    @property
+    def margem_tele_pct(self):
+        """participacao do Tele-Vendas na margem (R$)"""
+        return _div(self.margem_tele, self.margem_valor)
+
+    @property
+    def margem_tele_taxa(self):
+        """margem % so do Tele-Vendas"""
+        return _div(self.margem_tele, self.venda_tele)
+
+    @property
+    def margem_piso(self):
+        """margem % so do Piso (loja), sem o Tele-Vendas"""
+        return _div(self.margem_piso_valor, self.venda_piso)
 
     @property
     def vs_cupons(self):
@@ -141,7 +186,11 @@ def _indicadores(linhas: pd.DataFrame, linhas_ant: pd.DataFrame) -> Indicadores:
     venda_ant = linhas_ant["Venda"].sum() if len(linhas_ant) else None
     margem_ant = linhas_ant["Margem"].sum() if len(linhas_ant) else None
     cup_ant = linhas_ant["Qtde. Dcto"].sum() if len(linhas_ant) and "Qtde. Dcto" in linhas_ant else None
+    tele = linhas[linhas[COL_TELE] == 1] if COL_TELE in linhas.columns else linhas.iloc[0:0]
     return Indicadores(
+        venda_tele=float(tele["Venda"].sum()),
+        margem_tele=float(tele["Margem"].sum()),
+        meta_tele=float(tele["Meta Venda"].sum()),
         venda=float(linhas["Venda"].sum()),
         meta=float(linhas["Meta Venda"].sum()),
         margem_valor=float(linhas["Margem"].sum()),
@@ -214,6 +263,9 @@ def _somar(itens: list[Indicadores]) -> Indicadores:
         venda_ano_anterior=sum(anteriores) if anteriores else None,
         margem_ano_anterior=sum(margens_ant) if margens_ant else None,
         cupons_ano_anterior=sum(cupons_ant) if cupons_ant else None,
+        venda_tele=sum(i.venda_tele for i in itens),
+        margem_tele=sum(i.margem_tele for i in itens),
+        meta_tele=sum(i.meta_tele for i in itens),
     )
 
 

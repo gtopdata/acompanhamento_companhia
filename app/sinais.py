@@ -24,8 +24,22 @@ def _r(valor, casas=4):
     return None if valor is None or pd.isna(valor) else round(float(valor), casas)
 
 
+def _tele(i: Indicadores) -> dict:
+    """Quebra Loja (piso) x Tele-Vendas; vazio quando nao ha Tele-Vendas no recorte."""
+    if not i.tem_tele:
+        return {}
+    return {
+        "venda_televendas": _r(i.venda_tele, 0),
+        "participacao_televendas_na_venda": _r(i.tele_pct),
+        "margem_televendas_pct": _r(i.margem_tele_taxa),
+        "margem_piso_pct": _r(i.margem_piso),
+        "atingimento_piso": _r(i.atingimento_piso),
+    }
+
+
 def _resumo(i: Indicadores) -> dict:
     return {
+        **_tele(i),
         "venda": _r(i.venda, 0),
         "meta": _r(i.meta, 0),
         "atingimento": _r(i.atingimento),
@@ -297,6 +311,41 @@ def _lojas_novas_em_acompanhamento(rel, df_dpto, df_dia, data_ref, snapshots, ba
     return saida
 
 
+def _televendas(rel: dict[str, Periodo], bandeira_de: dict) -> dict:
+    """Tele-Vendas: venda de alto volume e margem baixa que distorce atingimento e margem de venda (FlagTeleVendas).
+
+    So a bandeira Preceiro trabalha com Tele-Vendas. Aqui vao os totais e as unidades onde ele pesa,
+    sempre com a leitura 'so piso' (sem Tele-Vendas) ao lado da leitura total.
+    """
+    if not any(rel[n].total.tem_tele for n in ("dia", "mes", "ano")):
+        return {"ha_televendas": False}
+
+    def _ind(i: Indicadores) -> dict:
+        return {"venda": _r(i.venda, 0), "atingimento": _r(i.atingimento), "margem": _r(i.margem),
+                "meta_margem": _r(i.meta_margem), **_tele(i)}
+
+    def _preceiro(p: Periodo) -> Indicadores:
+        return _somar([i for c, _, i in p.unidades if bandeira_de.get(c) == "PRECEIRO"])
+
+    out = {
+        "ha_televendas": True,
+        "como_ler": "Tele-Vendas = venda de alto volume e baixa margem, ja inclusa na venda total. Quando pesar, "
+                    "atingimento alto e margem baixa podem ser efeito do Tele-Vendas; compare com a leitura so da loja.",
+        "total_grupo": {n: _ind(rel[n].total) for n in ("dia", "mes", "ano")},
+        "preceiro": {n: _ind(_preceiro(rel[n])) for n in ("dia", "mes", "ano")},
+    }
+    for nome, chave in (("dia", "unidades_onde_televendas_pesa_dia_anterior"), ("mes", "unidades_onde_televendas_pesa_mes")):
+        itens = [(c, n, i) for c, n, i in rel[nome].unidades
+                 if c not in NAO_LOJAS and i.venda > 0 and (i.tele_pct or 0) >= 0.15]
+        itens.sort(key=lambda x: x[2].venda_tele, reverse=True)
+        out[chave] = [
+            {"unidade": f"{c} - {n}", **_ind(i), "desvio_margem_pp":
+             None if i.desvio_margem is None else _r(i.desvio_margem * 100, 2)}
+            for c, n, i in itens[:5]
+        ]
+    return out
+
+
 def _insights_cruzados(rel, bandeira_de: dict, linhas_mes: list[dict]) -> dict:
     """Leituras que cruzam indicadores (o que 'brilha' alem do obvio). Tudo deterministico."""
     mes, ano = rel["mes"], rel["ano"]
@@ -421,6 +470,9 @@ def coletar_sinais(
             "desvio_margem_mes_pp": None if i.desvio_margem is None else _r(i.desvio_margem * 100, 2),
             "impacto_margem_mes_rs": _r(i.desvio_margem * i.venda, 0) if i.desvio_margem is not None else None,
             "vs_ano_anterior_mes": _r(i.vs_ano_anterior),
+            **{f"{k}_mes": v for k, v in _tele(i).items()},
+            **{f"{k}_dia": v for k, v in _tele(d).items()},
+            "margem_dia": _r(d.margem),
             "dias_seguidos_abaixo_meta_no_dia": _sequencia_abaixo_meta(cod, _r(d.atingimento), snapshots, data_ref),
         })
 
@@ -496,6 +548,7 @@ def coletar_sinais(
             rel, df_dpto, df_dia, data_ref, snapshots, bandeira_de or {}
         ),
         "leituras_cruzadas": _insights_cruzados(rel, bandeira_de or {}, linhas),
+        "televendas": _televendas(rel, bandeira_de or {}),
         "historico_proprio_disponivel_dias": len(_snapshots_consecutivos(snapshots, data_ref)),
         "perda_disponivel": any(
             (i.perda or 0) != 0 for p in rel.values() for _, _, i in p.unidades
