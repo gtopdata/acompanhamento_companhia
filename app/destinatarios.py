@@ -53,13 +53,19 @@ def _codigo(filtro) -> str:
     return re.sub(r"^F", "", str(filtro).strip().upper()).strip()
 
 
-def extras_rede_toda(var: str = "EMAILS_REDE_TODA_EXTRA") -> list[str]:
-    """E-mails fixos (variavel de ambiente, separados por virgula) que recebem so o relatorio da rede toda,
-    alem dos da tabela. Nao recebem departamento nem loja."""
+def _lista_env(var: str) -> list[str]:
+    """E-mails (minusculos, sem repetir) de uma variavel de ambiente separada por virgula."""
     import os
 
     bruto = [e.strip().lower() for e in os.environ.get(var, "").split(",")]
     return _unicos([e for e in bruto if "@" in e])
+
+
+def extras_rede_toda(var: str = "EMAILS_REDE_TODA_EXTRA") -> list[str]:
+    """E-mails fixos (variavel de ambiente, separados por virgula) que recebem so o relatorio da rede toda,
+    alem dos da tabela. Nao recebem departamento nem loja. Os de EMAILS_IGNORAR nao entram."""
+    ignorar = set(_lista_env("EMAILS_IGNORAR"))
+    return [e for e in _lista_env(var) if e not in ignorar]
 
 
 def caminho_padrao() -> Path:
@@ -79,6 +85,8 @@ def carregar(arquivo: Path | None = None) -> Destinatarios | None:
     d = Destinatarios()
     pessoas: dict[str, list[str]] = {}  # e-mail -> lojas
     vistos_avisos = set()
+    ignorar = set(_lista_env("EMAILS_IGNORAR"))
+    so_rede_toda = set(_lista_env("EMAILS_REDE_TODA_EXTRA"))
 
     def avisar(msg: str) -> None:
         if msg not in vistos_avisos:
@@ -95,6 +103,10 @@ def carregar(arquivo: Path | None = None) -> Destinatarios | None:
             continue
         tipo = str(r["TIPO_FILTRO"]).strip().upper()
         cod = _codigo(r["FILTRO"])
+        if email in ignorar:
+            continue  # EMAILS_IGNORAR: nao recebe nada pela tabela (ex.: so copia oculta)
+        if email in so_rede_toda and not (rel == REL_VENDA and not cod):
+            continue  # EMAILS_REDE_TODA_EXTRA: da tabela, so vale a linha de VENDA sem codigo
 
         if rel == REL_VENDA:
             if not cod:
