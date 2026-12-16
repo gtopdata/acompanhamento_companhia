@@ -32,6 +32,8 @@ def _montar(item: dict, remetente: str) -> EmailMessage:
     msg["From"] = remetente
     msg["To"] = ", ".join(item["para"])
     msg["Subject"] = item["assunto"]
+    if item.get("copia_oculta"):
+        msg["Bcc"] = ", ".join(item["copia_oculta"])
     msg.set_content("Este e-mail está em HTML. Se não aparecer, abra no cliente de e-mail com suporte a HTML.")
     msg.add_alternative(item["corpo_html_texto"], subtype="html")
     for caminho in item.get("anexos", []):
@@ -57,6 +59,7 @@ def _enviar_pelo_n8n(envios: list[dict]) -> None:
             files["anexo" if k == 0 else "anexo_2"] = (
                 arq.name, arq.read_bytes(), mimetypes.guess_type(arq.name)[0] or "application/pdf")
         dados = {"para": ",".join(item["para"]), "assunto": item["assunto"],
+                 "copia_oculta": ",".join(item.get("copia_oculta", [])),
                  "corpo_html_texto": item["corpo_html_texto"]}
         r = httpx.post(url, data=dados, files=files or None, headers={"X-Token": token}, timeout=120)
         if r.status_code == 404 and "/webhook-test/" in url:

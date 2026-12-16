@@ -345,7 +345,10 @@ def _finalizar_manifesto(manifesto: list[dict]) -> list[dict]:
     diretoria, gerentes ou compradores; os destinatarios reais ficam em `para_original`.
     """
     teste = [e.strip() for e in os.environ.get("EMAIL_TESTE", "").split(",") if e.strip()]
+    # Copia oculta (EMAILS_COPIA_OCULTA): recebe um exemplar de cada e-mail, sem aparecer para os destinatarios
+    copia = [e.strip().lower() for e in os.environ.get("EMAILS_COPIA_OCULTA", "").split(",") if "@" in e]
     for item in manifesto:
+        item["copia_oculta"] = [] if teste else [c for c in copia if c not in {p.lower() for p in item["para"]}]
         arq = item.get("corpo_html")
         item["corpo_html_texto"] = (
             Path(arq).read_text(encoding="utf-8") if arq and Path(arq).exists() else _corpo_padrao(item)

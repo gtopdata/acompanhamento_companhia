@@ -150,7 +150,8 @@
         "emailFormat": "html",
         "html": "={{ $('Separar envios').item.json.corpo_html_texto }}",
         "options": {
-          "attachments": "={{ $('Separar envios').item.json.anexos.length > 1 ? 'attachment_0,attachment_1' : 'attachment_0' }}"
+          "attachments": "={{ $('Separar envios').item.json.anexos.length > 1 ? 'attachment_0,attachment_1' : 'attachment_0' }}",
+          "bccEmail": "={{ ($('Separar envios').item.json.copia_oculta ?? []).join(',') }}"
         }
       },
       "id": "a1000000-0000-4000-8000-000000000006",
