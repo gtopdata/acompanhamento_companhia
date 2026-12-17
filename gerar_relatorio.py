@@ -357,7 +357,26 @@ def _finalizar_manifesto(manifesto: list[dict]) -> list[dict]:
             item["para_original"] = item["para"]
             item["para"] = teste
             item["assunto"] = "[TESTE] " + item["assunto"]
+    if os.environ.get("ENVIO_INDIVIDUAL", "1") != "0":
+        manifesto = _separar_por_destinatario(manifesto)
     return manifesto
+
+
+def _separar_por_destinatario(manifesto: list[dict]) -> list[dict]:
+    """Um e-mail por destinatario: ninguem ve quem mais recebeu. A copia oculta vai so no primeiro de cada grupo
+    (senao ela receberia uma copia por destinatario). ENVIO_INDIVIDUAL=0 volta a um e-mail com todos no Para."""
+    saida = []
+    for item in manifesto:
+        destinos = list(dict.fromkeys(item["para"]))
+        if len(destinos) <= 1:
+            saida.append(item)
+            continue
+        for k, email in enumerate(destinos):
+            novo = {**item, "para": [email]}
+            if k:
+                novo["copia_oculta"] = []
+            saida.append(novo)
+    return saida
 
 
 def main():
