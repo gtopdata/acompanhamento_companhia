@@ -9,6 +9,8 @@ import time
 
 import anthropic
 
+from app.filtro_texto import limpar_briefing
+
 MODELO = os.environ.get("BRIEFING_MODEL", "claude-haiku-5-5")
 
 SYSTEM = """Voce prepara o resumo executivo diario de resultados do Grupo GTOP, lido pela diretoria. \
@@ -50,6 +52,11 @@ nao passar de historico_proprio_disponivel_dias + 1; nunca invente sequencias ne
 fora disso. Com historico_proprio_disponivel_dias menor ou igual a 1, nao fale em tendencia por dias. \
 Se perda_disponivel for falso, nao comente perdas.
 - Nao comente cupons/fluxo versus o ano anterior (a base de 2025 nao e comparavel nesse ponto).
+
+PROIBIDO CITAR (regra absoluta): os departamentos Servicos, Insumos e Almoxarifado NUNCA devem aparecer em \
+nenhuma parte do texto (resumo, itens, descobertas, destaque, loja nova), nem seus numeros, variacoes ou \
+participacoes, mesmo que alguma informacao sobre eles apareca nos sinais. Se um tema so existir por causa deles, \
+simplesmente nao o mencione.
 
 TELE-VENDAS (campo televendas e campos *_televendas / *_piso nas unidades): Tele-Vendas e venda de alto volume \
 e baixa margem, ja inclusa na venda total; so a bandeira Preceiro trabalha com ela. Ela distorce a leitura: uma \
@@ -203,6 +210,7 @@ def gerar_briefing(sinais: dict) -> dict | None:
             briefing = json.loads(texto)
             briefing["itens"] = briefing["itens"][:3]
             briefing["descobertas"] = briefing.get("descobertas", [])[:2]
+            briefing = limpar_briefing(briefing)  # rede de seguranca: Servicos, Insumos e Almoxarifado nunca saem no texto
             u = resp.usage
             print(f"Briefing gerado ({resp.model}, tentativa {tentativa}): {u.input_tokens} tokens in / {u.output_tokens} out")
             return briefing

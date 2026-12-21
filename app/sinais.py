@@ -11,6 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from app.departamentos import GRUPOS
+from app.filtro_texto import DEPTOS_NAO_CITAR, limpar_briefing
 from app.metrics import COL_DEPTO, COL_UNIDADE, Indicadores, Periodo, _somar
 from app.unidades import INAUGURACOES, NAO_LOJAS, UNIDADES
 
@@ -100,7 +101,7 @@ def carregar_briefings_anteriores(arquivo: Path, antes_de: date, dias: int = 14)
     except (ValueError, OSError):
         return []
     corte = (antes_de - timedelta(days=dias)).isoformat()
-    return [b for b in todos if corte <= b["data"] < antes_de.isoformat()]
+    return [limpar_briefing(b) for b in todos if corte <= b["data"] < antes_de.isoformat()]
 
 
 def salvar_briefing(arquivo: Path, data_ref: date, briefing: dict) -> None:
@@ -154,7 +155,7 @@ def _sequencia_abaixo_meta(cod: str, ating_hoje, snapshots: list[dict], data_ref
 def _drill_departamentos(df_dpto: pd.DataFrame, cod: str, ano: int, saldo_unidade: float) -> list[dict]:
     base = df_dpto[
         (df_dpto["Ano"] == ano) & (df_dpto["FlagMes"] == 1) & (df_dpto["FlagDiaRealizado"] != 0)
-        & (df_dpto[COL_UNIDADE] == cod)
+        & (df_dpto[COL_UNIDADE] == cod) & ~df_dpto[COL_DEPTO].isin(DEPTOS_NAO_CITAR)
     ]
     g = base.groupby(COL_DEPTO)[["Venda", "Meta Venda"]].sum()
     g = g[g["Meta Venda"] > 0]
@@ -208,6 +209,7 @@ def _departamentos_da_unidade(df_dpto: pd.DataFrame, cod: str, ano: int) -> dict
     total = g["Venda"].sum()
     if not total:
         return {}
+    g = g[~g.index.isin(DEPTOS_NAO_CITAR)]  # participacao calculada sobre o total; esses departamentos nao aparecem
     g["part"] = g["Venda"] / total
     mix = [{"departamento": NOMES_DEPTO.get(d, d), "participacao_na_venda": _r(r["part"])}
            for d, r in g.sort_values("Venda", ascending=False).head(3).iterrows()]
@@ -402,7 +404,8 @@ def _insights_cruzados(rel, bandeira_de: dict, linhas_mes: list[dict]) -> dict:
     }
 
     # 6) departamentos que mais cresceram / recuaram vs ano anterior (mes, metas plausiveis nao importam aqui)
-    deps = [(nome, i) for _, _, itens in mes.grupos for _, nome, i in itens if i.venda > 50_000 and i.vs_ano_anterior is not None]
+    deps = [(nome, i) for _, _, itens in mes.grupos for id_, nome, i in itens
+            if id_ not in DEPTOS_NAO_CITAR and i.venda > 50_000 and i.vs_ano_anterior is not None]
     deps.sort(key=lambda x: x[1].vs_ano_anterior, reverse=True)
     out["departamentos_vs_ano_anterior_mes"] = {
         "maiores_crescimentos": [{"departamento": n, "vs_ano_anterior": _r(i.vs_ano_anterior)} for n, i in deps[:3]],
@@ -505,8 +508,8 @@ def coletar_sinais(
     deptos, suspeitos = [], []
     lo, hi = FAIXA_ATING_PLAUSIVEL
     for grupo, _, itens in mes.grupos:
-        for _, nome, i in itens:
-            if not i.tem_meta:
+        for id_, nome, i in itens:
+            if id_ in DEPTOS_NAO_CITAR or not i.tem_meta:
                 continue
             item = {"departamento": nome, "grupo": grupo, "saldo_mes": _r(i.saldo, 0),
                     "atingimento_mes": _r(i.atingimento), "desvio_margem_pp":
