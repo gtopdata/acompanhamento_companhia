@@ -5,7 +5,7 @@ Flags da base:
     FlagMes=1, FlagDia=0 -> acumulado do mes atual
     FlagMes=1, FlagDia=1 -> dia anterior
 '''
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 import pandas as pd
@@ -65,6 +65,7 @@ class Indicadores:
     venda_tele: float = 0.0  # parte da venda/margem que e Tele-Vendas (FlagTeleVendas = 1)
     margem_tele: float = 0.0
     meta_tele: float = 0.0  # parcela da meta de venda que esta nas linhas de Tele-Vendas
+    meta_mes_total: float | None = None  # meta do mes de referencia inteiro (periodos mes e ano); meta = acumulada ate a data
 
     @property
     def meta_piso(self) -> float:
@@ -237,11 +238,19 @@ def calcular_periodo(df: pd.DataFrame, nome: str, ano: int, lojas_novas=None) ->
         )
         unidades.append((codigo, nome_unidade, ind))
 
+    total = _indicadores(atual_todas, anterior_todas)
+    if nome in ("mes", "ano"):
+        # A base traz a meta dos dias que ainda nao aconteceram (FlagDiaRealizado = 0): meta do mes inteiro
+        mes_todo = df[(df["FlagMes"] == 1) & (df["Ano"] == ano)]
+        meta_mes = mes_todo.groupby(COL_UNIDADE)["Meta Venda"].sum()
+        unidades = [(c, n, replace(i, meta_mes_total=float(meta_mes.get(c, 0.0)))) for c, n, i in unidades]
+        total = replace(total, meta_mes_total=float(mes_todo["Meta Venda"].sum()))
+
     novas = identificar_lojas_novas(df, ano) if lojas_novas is None else frozenset(lojas_novas)
     mesmas = _somar([i for cod, _, i in unidades if cod not in novas])
     return Periodo(
         nome=nome,
-        total=_indicadores(atual_todas, anterior_todas),
+        total=total,
         total_mesmas_lojas=mesmas,
         unidades=unidades,
         lojas_novas=novas,
@@ -266,6 +275,8 @@ def _somar(itens: list[Indicadores]) -> Indicadores:
         venda_tele=sum(i.venda_tele for i in itens),
         margem_tele=sum(i.margem_tele for i in itens),
         meta_tele=sum(i.meta_tele for i in itens),
+        meta_mes_total=(sum(i.meta_mes_total or 0 for i in itens)
+                        if any(i.meta_mes_total is not None for i in itens) else None),
     )
 
 
@@ -273,6 +284,10 @@ def calcular_grupos(df_dpto: pd.DataFrame, nome: str, ano: int) -> list:
     base = df_dpto[_mascara_periodo(df_dpto, nome) & (df_dpto[COL_UNIDADE].isin(UNIDADES))]
     atual = base[base["Ano"] == ano]
     anterior = base[base["Ano"] == ano - 1]
+    meta_mes = None
+    if nome in ("mes", "ano"):  # meta do mes de referencia inteiro (inclui os dias que ainda nao aconteceram)
+        mes_todo = df_dpto[(df_dpto["FlagMes"] == 1) & (df_dpto["Ano"] == ano) & df_dpto[COL_UNIDADE].isin(UNIDADES)]
+        meta_mes = mes_todo.groupby(COL_DEPTO)["Meta Venda"].sum()
 
     grupos = []
     for nome_grupo, deptos in GRUPOS:
@@ -282,6 +297,8 @@ def calcular_grupos(df_dpto: pd.DataFrame, nome: str, ano: int) -> list:
                 atual[atual[COL_DEPTO] == id_depto],
                 anterior[anterior[COL_DEPTO] == id_depto],
             )
+            if meta_mes is not None:
+                ind = replace(ind, meta_mes_total=float(meta_mes.get(id_depto, 0.0)))
             itens.append((id_depto, nome_depto, ind))
         grupos.append((nome_grupo, _somar([i for _, _, i in itens]), itens))
     return grupos

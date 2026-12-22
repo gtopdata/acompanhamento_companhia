@@ -256,7 +256,7 @@
     {% endfor %}
   </div>
   <table class="t {{ pg.classe_tabela }}">
-    <colgroup><col style="width:{{ 19 if pg.classe_tabela else 18 }}%">{% for _ in pg.colunas %}<col>{% endfor %}</colgroup>
+    <colgroup><col style="width:{{ 14.5 if pg.classe_tabela == "dep un" else (15 if pg.classe_tabela == "dep" else 18) }}%">{% for _ in pg.colunas %}<col>{% endfor %}</colgroup>
     <thead><tr><th>{{ pg.coluna_inicial }}</th>{% for h in pg.colunas %}<th>{{ h }}</th>{% endfor %}</tr></thead>
     <tbody>
       {% for l in pg.linhas %}
