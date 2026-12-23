@@ -241,7 +241,7 @@ def calcular_periodo(df: pd.DataFrame, nome: str, ano: int, lojas_novas=None) ->
     total = _indicadores(atual_todas, anterior_todas)
     if nome in ("mes", "ano"):
         # A base traz a meta dos dias que ainda nao aconteceram (FlagDiaRealizado = 0): meta do mes inteiro
-        mes_todo = df[(df["FlagMes"] == 1) & (df["Ano"] == ano)]
+        mes_todo = df[df["Ano"] == ano] if nome == "ano" else df[(df["FlagMes"] == 1) & (df["Ano"] == ano)]
         meta_mes = mes_todo.groupby(COL_UNIDADE)["Meta Venda"].sum()
         unidades = [(c, n, replace(i, meta_mes_total=float(meta_mes.get(c, 0.0)))) for c, n, i in unidades]
         total = replace(total, meta_mes_total=float(mes_todo["Meta Venda"].sum()))
@@ -286,7 +286,9 @@ def calcular_grupos(df_dpto: pd.DataFrame, nome: str, ano: int) -> list:
     anterior = base[base["Ano"] == ano - 1]
     meta_mes = None
     if nome in ("mes", "ano"):  # meta do mes de referencia inteiro (inclui os dias que ainda nao aconteceram)
-        mes_todo = df_dpto[(df_dpto["FlagMes"] == 1) & (df_dpto["Ano"] == ano) & df_dpto[COL_UNIDADE].isin(UNIDADES)]
+        mes_todo = df_dpto[(df_dpto["Ano"] == ano) & df_dpto[COL_UNIDADE].isin(UNIDADES)]
+        if nome == "mes":
+            mes_todo = mes_todo[mes_todo["FlagMes"] == 1]
         meta_mes = mes_todo.groupby(COL_DEPTO)["Meta Venda"].sum()
 
     grupos = []
